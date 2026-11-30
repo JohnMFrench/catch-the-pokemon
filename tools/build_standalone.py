@@ -67,6 +67,7 @@ def main() -> None:
         "bg-rocky": ROOT / "assets" / "rocky-hill-16x9.jpg",
         "bg-sea": ROOT / "assets" / "blue-sea-16x9.jpg",
         "bg-dark": ROOT / "assets" / "dark-path-16x9.jpg",
+        "bg-fire": ROOT / "assets" / "fiery-volcano-16x9.jpg",
     }
     for key, path in bgs.items():
         if path.exists():

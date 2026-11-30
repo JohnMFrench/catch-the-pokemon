@@ -82,7 +82,7 @@ exits fullscreen exactly as before (verified both ways).
 | **Nice throw** — the aim ring is green (lined up on a Pokémon's hitbox) | **+150** |
 | Tap a Pokémon (auto-aim) | +25 |
 | Pokémon on screen | up to 4, standing still |
-| Pokédex | 74 species to find; caught ones stay caught |
+| Pokédex | 84 species to find; caught ones stay caught |
 | High scores | top 10, saved in the browser (`localStorage`), with a name — every run is its own row, so the same player can appear more than once |
 | New record | beating the best score on the board banners the results card with the old number |
 
@@ -100,7 +100,7 @@ Score and Pokédex are per-browser-profile. Nothing leaves the machine.
     assets/janbob_name.png  the handwritten name off the same sheet (menu only)
     assets/balls/<colour>.png  the three hand-drawn balls (320px, alpha), cut from
                             assets/custom/img/pokeballs.jpg by tools/build_balls.py
-    assets/pokemon/<id>.png 74 sprites, 320px, from the PokeAPI sprites repo
+    assets/pokemon/<id>.png 84 sprites, 320px, from the PokeAPI sprites repo
     assets/fonts/Fredoka.ttf  chunky rounded UI font (SIL Open Font License)
     vendor/phaser.min.js    Phaser 3.90
     tools/build_standalone.py  inlines everything -> dist/pokecatch.html (offline)
@@ -192,17 +192,18 @@ Picked on the menu before the round starts; the choice is remembered in
 `localStorage` (`pokecatch.map`) and the round is played entirely from that
 map's creature pool. The map name sits in the HUD under the score.
 
-    Ground & Sky   40 species — normal and flying, plus whatever no other map claims
-    Rocky Hill     13 species — rock and ground, Onix through Aerodactyl
+    Ground & Sky   33 species — normal and flying, plus whatever no other map claims
+    Rocky Hill     15 species — rock and ground, Onix through Camerupt
     Blue Sea       15 species — water, Squirtle through Quaxly
     Dark Path      13 species — dark, Umbreon through Zoroark
+    Fiery Volcano  21 species — fire, Charmander through Fuecoco
 
 A species belongs to **every** map whose types it has, decided by
 `mapsForTypes()` in `src/game.js`. A dual type is therefore at home in both: a
 Water/Flying Gyarados turns up at sea *and* in the sky, and a Rock/Flying
-Aerodactyl on the hill *and* in the sky. Anything no map claims (fire, electric,
-grass, and the rest) falls back to the default map, which is what keeps the
-Pokédex fillable — a strict "normal and flying only" default would have made two
+Aerodactyl on the hill *and* in the sky, and a Fire/Rock Magcargo on the volcano
+*and* the hill. Anything no map claims (electric, grass, and the rest) falls back
+to the default map, which is what keeps the Pokédex fillable — a strict "normal and flying only" default would have made two
 thirds of the roster uncatchable.
 
 Each map draws its own sheet photo through `tools/build_bg.py`, which rectifies
@@ -212,6 +213,7 @@ the paper out of the photo, white-balances on the unpainted paper, and crops to
     python3 tools/build_bg.py --src assets/rocky-hill.jpg --out16 assets/rocky-hill-16x9.jpg --bias 0.2
     python3 tools/build_bg.py --src assets/blue-sea.jpg   --out16 assets/blue-sea-16x9.jpg   --bias 1.0
     python3 tools/build_bg.py --src assets/dark-path.jpg  --out16 assets/dark-path-16x9.jpg  --bias 0.40
+    python3 tools/build_bg.py --src assets/4453.jpg       --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
 
 `--bias` is how much of the crop's lost height comes off the top: 0 keeps all the
 sky, 1 keeps all the ground. Every sheet is roughly 1.1–1.3:1 against a 1.78:1
@@ -239,6 +241,13 @@ It exists because the earlier plain bounding box could not follow the sheet's
 photographed keystone (wider at the bottom): it left a strip of the wooden table
 down the left edge and shaved about 100 px off the bottom of the drawing.
 
+The volcano (`assets/4453.jpg`, the straighter of two photos of the same sheet)
+runs at **0.15**, nearly top-aligned: the sheet is 1.26:1, so the crop's whole
+loss comes off the bottom and the drawing keeps its sky, the smoke clouds and the
+full crater with the lava. The cone runs off the bottom edge, which is what the
+child drew — the mountain fills the sheet. At 0.45 and above the smoke clouds
+start to be sliced; at 0.75 the crater itself is cut.
+
 The hill runs at 0.2: sun, peak and rocky ground all survive. The sea runs at
 **1.0**, bottom-aligned, because anything less sliced the tops off the waves —
 the sea foreground is the point of that drawing, so it won. What it costs is the
@@ -250,10 +259,11 @@ re-check them if a sheet is redrawn.
 Because the drawings put their ground at different heights, the band Pokémon
 spawn in belongs to the map (`field:` in `MAPS`), not to one global value:
 294–430 on the meadow, 226–366 on the hill, 234–364 on the sea, 226–366 on the
-dark path. The three non-meadow maps sit deliberately high — "up towards the top
-of the screen", not "standing on the horizon", so the horizon line is not a
-constraint on where they appear. On the dark path that puts the creatures up in
-the tree line, above the point where the path widens.
+dark path, 230–372 on the volcano. The non-meadow maps sit deliberately high —
+"up towards the top of the screen", not "standing on the horizon", so the horizon
+line is not a constraint on where they appear. On the dark path that puts the
+creatures up in the tree line, above the point where the path widens; on the
+volcano they sit on the upper cone, clear of the lava at the crater.
 
 Within that band the spawn slot matters too. The playfield is split into four
 columns and each spawn takes a free one, so nothing lands on top of anything
@@ -355,7 +365,7 @@ first push. `gh api repos/<user>/catch-the-pokemon/pages` shows the build status
 
 Why the split matters: the page itself is ~2 kB, CSS 5 kB, game code ~55 kB,
 Phaser 1.2 MB (cached by the browser after the first load), and the art loads on
-demand — 63 sprites at ~50 kB each plus the crayon background at 525 kB. One
+demand — 84 sprites at ~50 kB each plus the crayon background at 525 kB. One
 6.3 MB file meant a long blank screen on mobile; this way the title screen is up
 in about a second and the loader bar covers the rest.
 

@@ -92,9 +92,14 @@
     // the 16:9 crop keeps the full width and takes its loss off top and bottom.
     // Its band sits as high as the hill's and the sea's, up in the tree line.
     dark:   { name: 'Dark Path',    blurb: 'Dark Pokémon',                             types: ['Dark'],
-              bg: 'bg-dark',   field: { top: 226, bottom: 366 } }
+              bg: 'bg-dark',   field: { top: 226, bottom: 366 } },
+    // The volcano sheet is 1.26:1, so the 16:9 crop takes its loss from the
+    // bottom and keeps the sky, the smoke and the crater (bias 0.15). The band
+    // sits on the upper cone, above the throwing line, clear of the lava.
+    fire:   { name: 'Fiery Volcano', blurb: 'Fire Pokémon',                            types: ['Fire'],
+              bg: 'bg-fire',   field: { top: 230, bottom: 372 } }
   };
-  const MAP_ORDER = ['ground', 'rocky', 'sea', 'dark'];   // picker order
+  const MAP_ORDER = ['ground', 'rocky', 'sea', 'dark', 'fire'];   // picker order
 
   // A Pokémon lives on every map whose types it has, so a dual type is at home
   // in both: Gyarados (Water/Flying) is a sea creature AND a sky one, Aerodactyl
@@ -423,6 +428,7 @@
       this.load.image('bg-rocky', inline['bg-rocky'] || 'assets/rocky-hill-16x9.jpg');
       this.load.image('bg-sea', inline['bg-sea'] || 'assets/blue-sea-16x9.jpg');
       this.load.image('bg-dark', inline['bg-dark'] || 'assets/dark-path-16x9.jpg');
+      this.load.image('bg-fire', inline['bg-fire'] || 'assets/fiery-volcano-16x9.jpg');
       Object.keys(BALLS).forEach((name) => {
         this.load.image('ball-' + name, inline['ball-' + name] || ('assets/balls/' + name + '.png'));
       });
@@ -465,8 +471,9 @@
       const backdrop = drawMeadow(this, chosen);
       const st = loadState();
 
-      // mascot: a Pokémon bobbing on the grass
-      const mascotSpec = ACTIVE[3] || ACTIVE[0];
+      // mascot: a Pokémon bobbing on the grass. Charizard if he is in the
+      // roster, so adding species earlier in dex order cannot demote him.
+      const mascotSpec = ACTIVE.find((p) => p.id === 6) || ACTIVE[3] || ACTIVE[0];
       this.add.image(W * 0.72, 500, 'shadow').setDisplaySize(150, 40).setDepth(3);
       const mascot = this.add.image(W * 0.72, 470, 'poke-' + mascotSpec.id)
         .setScale(CFG.spriteSize * 1.35 / 320).setDepth(4);
@@ -616,41 +623,75 @@
       panel.strokeRoundedRect(70, 40, W - 140, H - 80, 30);
 
       label(this, W / 2, 84, 'Pokédex', 40, C.red, true);
-      label(this, W / 2, 120, caught.length + ' of ' + ACTIVE.length + ' caught  ·  tap one to read its entry',
+      const subtitle = label(this, W / 2, 120, caught.length + ' of ' + ACTIVE.length + ' caught  ·  tap one to read its entry',
         21, C.ink, true).setAlpha(0.65);
 
       // Geometry adapts to the roster: 8 columns wide, as many rows as it
       // takes, cells shrinking so the last row stays clear of the Back button.
-      // Wide rosters get more columns, not a microscopic grid.
+      // Wide rosters get more columns, not a microscopic grid. Past six rows
+      // the cells would be too small to tap, so the grid pages instead.
       const cols = ACTIVE.length > 48 ? 10 : 8;
-      const rows = Math.ceil(ACTIVE.length / cols);
+      const maxRows = 6;
+      const perPage = cols * maxRows;
+      const pages = Math.max(1, Math.ceil(ACTIVE.length / perPage));
+      this.page = Phaser.Math.Clamp(this.page || 0, 0, pages - 1);
+
       const cw = Math.min(132, (W - 200) / cols);
       const top = 158;
       const bottom = H - 110;
+      const rows = Math.min(maxRows, Math.ceil(ACTIVE.length / cols));
       const ch = Math.min(114, (bottom - top) / rows);
       const imgSize = Math.min(78, ch * 0.72);
       const nameSize = ch > 100 ? 14 : 12;
       const x0 = W / 2 - (cols * cw) / 2 + cw / 2;
       const y0 = top + ch / 2;
 
-      ACTIVE.forEach((p, i) => {
-        const x = x0 + (i % cols) * cw;
-        const y = y0 + Math.floor(i / cols) * ch;
-        const got = caught.indexOf(p.id) !== -1;
-        const img = this.add.image(x, y, 'poke-' + p.id).setDisplaySize(imgSize, imgSize);
-        if (!got) img.setTint(0x3b4f5b).setAlpha(0.28);
-        label(this, x, y + ch * 0.36, got ? p.name : '???', nameSize, got ? C.ink : '#7c8c95', got).setAlpha(got ? 1 : 0.7);
+      // one page of cells, torn down and rebuilt when the page turns
+      const grid = this.add.container(0, 0);
+      let pager = null, pageLabel = null;
+      const drawPage = () => {
+        grid.removeAll(true);
+        const from = this.page * perPage;
+        ACTIVE.slice(from, from + perPage).forEach((p, i) => {
+          const x = x0 + (i % cols) * cw;
+          const y = y0 + Math.floor(i / cols) * ch;
+          const got = caught.indexOf(p.id) !== -1;
+          const img = this.add.image(x, y, 'poke-' + p.id).setDisplaySize(imgSize, imgSize);
+          if (!got) img.setTint(0x3b4f5b).setAlpha(0.28);
+          const nm = label(this, x, y + ch * 0.36, got ? p.name : '???', nameSize, got ? C.ink : '#7c8c95', got)
+            .setAlpha(got ? 1 : 0.7);
 
-        // Zone, not a container: that is the thing that reliably takes a finger.
-        const zone = this.add.zone(x, y + ch * 0.02, cw * 0.94, ch * 0.9)
-          .setOrigin(0.5)
-          .setInteractive({ useHandCursor: true });
-        zone.on('pointerover', () => img.setScale(img.scale * 1.08));
-        zone.on('pointerout', () => img.setDisplaySize(imgSize, imgSize));
-        zone.on('pointerdown', () => this.scene.start('DexEntry', { id: p.id }));
-      });
+          // Zone, not a container: that is the thing that reliably takes a finger.
+          const zone = this.add.zone(x, y + ch * 0.02, cw * 0.94, ch * 0.9)
+            .setOrigin(0.5)
+            .setInteractive({ useHandCursor: true });
+          zone.on('pointerover', () => img.setScale(img.scale * 1.08));
+          zone.on('pointerout', () => img.setDisplaySize(imgSize, imgSize));
+          zone.on('pointerdown', () => this.scene.start('DexEntry', { id: p.id }));
+          grid.add([img, nm, zone]);
+        });
+        if (pageLabel) pageLabel.setText('page ' + (this.page + 1) + ' of ' + pages);
+        if (pager) {
+          pager.prev.container.setAlpha(this.page > 0 ? 1 : 0.32);
+          pager.next.container.setAlpha(this.page < pages - 1 ? 1 : 0.32);
+        }
+      };
 
       makeButton(this, W / 2, H - 74, 240, 58, 'Back', C.yellowNum, () => this.scene.start('Menu'));
+
+      if (pages > 1) {
+        pager = {
+          prev: makeButton(this, W / 2 - 250, H - 74, 64, 50, '<', 0xffffff,
+            () => { if (this.page > 0) { this.page--; drawPage(); } }),
+          next: makeButton(this, W / 2 + 250, H - 74, 64, 50, '>', 0xffffff,
+            () => { if (this.page < pages - 1) { this.page++; drawPage(); } })
+        };
+        pageLabel = { setText: (t) => subtitle.setText(caught.length + ' of ' + ACTIVE.length + ' caught  ·  ' + t + '  ·  tap one to read its entry') };
+        this.input.keyboard.on('keydown-LEFT', () => { if (this.page > 0) { this.page--; drawPage(); } });
+        this.input.keyboard.on('keydown-RIGHT', () => { if (this.page < pages - 1) { this.page++; drawPage(); } });
+      }
+      drawPage();
+
       this.input.keyboard.once('keydown-ESC', () => this.scene.start('Menu'));
       this.input.keyboard.once('keydown-ENTER', () => this.scene.start('Menu'));
     }

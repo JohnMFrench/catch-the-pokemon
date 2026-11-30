@@ -15,6 +15,10 @@ window.ROSTER = [
     dex: "The flame on its tail shows how it feels - it flickers when Charmander is happy.",
     real: "Fire needs three things: fuel, air and heat. Take any one away and it goes out, which is why a glass over a candle puts it out." },
 
+  { id: 5, name: 'Charmeleon', types: ['Fire'], h: 1.1, w: 19.0,
+    dex: "The flame on Charmeleon's tail blazes brighter whenever it wins a fight, and it sulks when it loses.",
+    real: "Blowing gently on a fire feeds it oxygen, so it burns hotter - but blow too hard and you push the heat away and it goes out." },
+
   { id: 6, name: 'Charizard', types: ['Fire', 'Flying'], h: 1.7, w: 90.5,
     dex: "Charizard flies high over mountains on huge wings, and its fire burns hotter when it is angry.",
     real: "Hot air is lighter than cold air, so it rises. That is how hot-air balloons float and why big birds can circle upward without flapping." },
@@ -42,6 +46,10 @@ window.ROSTER = [
   { id: 37, name: 'Vulpix', types: ['Fire'], h: 0.6, w: 9.9,
     dex: "Its flame is still small, so Vulpix practises every night by breathing fire at the moon.",
     real: "Foxes hunting in deep snow sense the Earth's magnetic field, and they pounce toward the north-east." },
+
+  { id: 38, name: 'Ninetales', types: ['Fire'], h: 1.1, w: 19.9,
+    dex: "Ninetales lives for a thousand years, and every one of its nine tails stores a little magic of its own.",
+    real: "A fox's tail is a blanket and a balance pole: it wraps it round its nose to sleep and swings it to turn while running." },
 
   { id: 39, name: 'Jigglypuff', types: ['Normal', 'Fairy'], h: 0.5, w: 5.5,
     dex: "It sings a sleepy song, then gets cross when nobody stays awake to hear the end.",
@@ -135,6 +143,10 @@ window.ROSTER = [
     dex: "Eevee can become many different Pokémon, depending on where it grows up and what it lives through.",
     real: "Every dog breed came from one wolf-like ancestor, shaped by people choosing which puppies to breed." },
 
+  { id: 136, name: 'Flareon', types: ['Fire'], h: 0.9, w: 25.0,
+    dex: "Flareon's fluffy fur traps so much heat that the air above it shimmers on a cold morning.",
+    real: "Fur and wool trap a layer of still air against the skin, and still air carries heat badly, so fluffy animals stay warm in the cold." },
+
   { id: 140, name: 'Kabuto', types: ['Rock', 'Water'], h: 0.5, w: 11.5,
     dex: "It has not changed in 300 million years and buries itself in the sand when it is scared.",
     real: "Horseshoe crabs are living fossils: barely changed in 450 million years, and their blue blood is used to test medicines." },
@@ -179,6 +191,10 @@ window.ROSTER = [
     dex: "Cyndaquil's back bursts into flame when it is startled, so it is easy to tell when it is cross.",
     real: "Fireflies and some deep-sea fish make their own light from a chemical reaction inside their bodies. It is called bioluminescence." },
 
+  { id: 157, name: 'Typhlosion', types: ['Fire'], h: 1.7, w: 79.5,
+    dex: "Typhlosion hides behind a veil of shimmering heat, then makes the air around it burst into flame.",
+    real: "Hot air takes up more room than cold air. That is why a tight jar lid loosens after you run it under a hot tap." },
+
   { id: 158, name: 'Totodile', types: ['Water'], h: 0.6, w: 9.5,
     dex: "Totodile bites first and thinks later, and its jaws can crush solid rock.",
     real: "A saltwater crocodile has the strongest bite of any animal alive - about the force of a small car resting on you." },
@@ -206,6 +222,10 @@ window.ROSTER = [
   { id: 215, name: 'Sneasel', types: ['Dark', 'Ice'], h: 0.9, w: 28.0,
     dex: "It slips through the dark on silent feet and steals eggs from nests.",
     real: "Owls fly silently because the front edge of each feather has a soft comb that breaks up the sound of the air." },
+
+  { id: 219, name: 'Magcargo', types: ['Fire', 'Rock'], h: 0.8, w: 55.0,
+    dex: "Magcargo is a snail made of half-cooled lava, and the shell on its back is slowly setting back into rock.",
+    real: "Lava is rock melted deep underground. It glows orange because it is about 1,000 C - hot enough to melt aluminium." },
 
   { id: 228, name: 'Houndour', types: ['Dark', 'Fire'], h: 0.6, w: 10.8,
     dex: "It hunts in a pack and barks to tell the others exactly where it is.",
@@ -235,6 +255,14 @@ window.ROSTER = [
     dex: "Wailord is the biggest Pokémon of all, and when it leaps the splash can be seen for miles.",
     real: "The blue whale is the largest animal that has ever lived: 30 metres long and heavier than any dinosaur we have found." },
 
+  { id: 323, name: 'Camerupt', types: ['Fire', 'Ground'], h: 1.9, w: 220.0,
+    dex: "The two humps on Camerupt's back are little volcanoes, and they erupt with ash when it is angry.",
+    real: "A volcano bursts when gas trapped in the magma pushes to get out. That pressure is what can blast the top off a mountain." },
+
+  { id: 324, name: 'Torkoal', types: ['Fire'], h: 0.5, w: 80.4,
+    dex: "Torkoal burns coal inside its shell, and the smoke curls out in a steady, sleepy grey ribbon.",
+    real: "Coal is an ancient forest pressed underground for millions of years. Burning it lets out the sunshine those plants once stored." },
+
   { id: 359, name: 'Absol', types: ['Dark'], h: 1.2, w: 47.0,
     dex: "It appears just before a disaster, trying to warn the people nearby.",
     real: "Animals often sense an earthquake before we do: they feel the fast, tiny waves that arrive ahead of the shaking." },
@@ -263,9 +291,17 @@ window.ROSTER = [
     dex: "It weaves illusions that fool a whole crowd at once.",
     real: "A mirage is real light bending through layers of air at different temperatures — your eyes are not lying." },
 
+  { id: 637, name: 'Volcarona', types: ['Bug', 'Fire'], h: 1.6, w: 46.0,
+    dex: "When the air turns cold, Volcarona scatters sparks from its six wings and warms the ground like a small sun.",
+    real: "Moths steer by the moon, which is always far away. A lamp close by confuses them, because they expect the moon to stay at the same angle." },
+
   { id: 658, name: 'Greninja', types: ['Water', 'Dark'], h: 1.5, w: 40.0,
     dex: "Greninja moves so fast it seems to vanish, and it folds water into throwing stars.",
     real: "Some frogs can sprint across water for a moment by spreading their toes wide, to push the water sideways instead of down." },
+
+  { id: 663, name: 'Talonflame', types: ['Fire', 'Flying'], h: 1.2, w: 24.5,
+    dex: "Talonflame dives with embers trailing off its feathers, and it can strike before you hear it coming.",
+    real: "A peregrine falcon dives faster than 300 km/h - quicker than a Formula 1 car, and the fastest animal on Earth." },
 
   { id: 700, name: 'Sylveon', types: ['Fairy'], h: 1.0, w: 23.5,
     dex: "Sylveon wraps its ribbon-like feelers around the people it trusts, and never lets go first.",
@@ -278,6 +314,10 @@ window.ROSTER = [
   { id: 725, name: 'Litten', types: ['Fire'], h: 0.4, w: 4.3,
     dex: "Litten grooms itself all day long, and its fur is soaked in oil that catches fire easily.",
     real: "Hair, fur, fingernails and rhino horn are all made of the same material: keratin, a tough protein." },
+
+  { id: 776, name: 'Turtonator', types: ['Fire', 'Dragon'], h: 2.0, w: 212.0,
+    dex: "Turtonator's back is a volcano in miniature, and the shell it hides in explodes when something steps on it.",
+    real: "A tortoise's shell is living bone joined to its ribs, and the plates on its back wear smoother as the tortoise gets older." },
 
   { id: 778, name: 'Mimikyu', types: ['Ghost', 'Fairy'], h: 0.2, w: 0.7,
     dex: "Mimikyu wears a home-made Pikachu costume because it wants to be loved as much as Pikachu is.",

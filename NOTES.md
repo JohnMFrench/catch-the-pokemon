@@ -13,7 +13,7 @@ anything; the README is the player-facing doc, this is the working doc.
     index.html        shell, meta tags, results overlay, iOS fullscreen panel
     style.css         overlay scrims, results card, chips, safe-area rules
     src/game.js       all scenes + tuning (~1780 lines)
-    src/roster.js     74 species, order = dex grid order
+    src/roster.js     84 species, order = dex grid order
     tools/build_bg.py      photo -> rectified 16:9 backdrop
     tools/build_standalone.py
     tools/verify_site.py   asserts every referenced asset exists
@@ -21,12 +21,19 @@ anything; the README is the player-facing doc, this is the working doc.
 
 ## What is in it
 
-- 4 maps, picked on the menu, remembered in `localStorage['pokecatch.map']`:
-  ground (meadow), rocky, sea, dark.
-- 74 species; pools are **ground 40 / rocky 13 / sea 15 / dark 13**.
+- 5 maps, picked on the menu, remembered in `localStorage['pokecatch.map']`:
+  ground (meadow), rocky, sea, dark, fire (volcano).
+- 84 species; pools are **ground 33 / rocky 15 / sea 15 / dark 13 / fire 21**.
+  The volcano's 21 = the 11 fire species that were already in (and had been
+  falling back to the meadow) plus ten added for it: Charmeleon, Ninetales,
+  Flareon, Typhlosion, Magcargo, Camerupt, Torkoal, Volcarona, Talonflame,
+  Turtonator. Magcargo (Fire/Rock) and Camerupt (Fire/Ground) also join rocky,
+  Talonflame (Fire/Flying) also joins the sky - dual types, by design.
 - Slingshot throw: 100. Nice throw: 150. Tap-to-throw (auto-aim): 25.
 - Bounce: a pull >= ~90% (920 of 1020) bounces off the creature with an "Oof!".
-- Pokédex with per-entry screens, 10 cols x 8 rows, fits 74 with room for ~80.
+- Pokédex with per-entry screens. The grid is 10 cols x 6 rows a page and
+  **pages** past 60 species (84 = 60 + 24, arrows + Left/Right keys); it no
+  longer shrinks the cells to fit everything on one screen.
 - High scores in `localStorage['pokecatch.v1']`, every run its own row.
 
 Canvas is a fixed 1280x720 logical space, Phaser FIT + CENTER_BOTH.
@@ -42,6 +49,7 @@ Spawn bands, per map (y in the 720-tall space; deliberate, do not "fix" to the
 horizon):
 
     ground 294-430    rocky 226-366    sea 234-364    dark 226-366
+    fire 230-372
 
 Measured art landmarks (frame fractions, for future band work):
 sea waterline 42.9%, sea waves from ~79%, hill slope from
@@ -53,6 +61,7 @@ foreground forest from ~50%.
     python3 tools/build_bg.py --src assets/rocky-hill.jpg --out16 assets/rocky-hill-16x9.jpg --bias 0.2
     python3 tools/build_bg.py --src assets/blue-sea.jpg   --out16 assets/blue-sea-16x9.jpg   --bias 1.0
     python3 tools/build_bg.py --src assets/dark-path.jpg  --out16 assets/dark-path-16x9.jpg  --bias 0.40
+    python3 tools/build_bg.py --src assets/4453.jpg       --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
 
 `--bias` = how much of the crop's lost height comes off the TOP (0 keeps sky, 1
 keeps ground). `--rotate` exists because phones store the sensor frame and only
