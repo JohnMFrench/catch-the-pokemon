@@ -107,6 +107,14 @@ window.ROSTER = [
     dex: "It tunnels through the earth at 80 km/h, so the ground rumbles long after it has gone.",
     real: "The Grand Canyon was carved by one river, grain by grain, over six million years. Slow things add up." },
 
+  { id: 100, name: 'Voltorb', types: ['Electric'], h: 0.5, w: 10.4,
+    dex: "Voltorb looks exactly like a Poké Ball, so anyone who picks one up gets a nasty shock.",
+    real: "Static builds up when two different materials rub together - which is why a balloon rubbed on your hair will pick up bits of paper." },
+
+  { id: 101, name: 'Electrode', types: ['Electric'], h: 1.2, w: 66.6,
+    dex: "Electrode rolls downhill at top speed and goes off with a bang if something laughs at it.",
+    real: "A capacitor stores electric charge and can let all of it go in one instant, the way a camera flash does." },
+
   { id: 104, name: 'Cubone', types: ['Ground'], h: 0.4, w: 6.5,
     dex: "Cubone wears its mother's skull like a helmet and cries at the moon when nobody is looking.",
     real: "Bones are alive: they grow, they mend when they break, and special cells rebuild them all the time." },
@@ -122,6 +130,10 @@ window.ROSTER = [
   { id: 123, name: 'Scyther', types: ['Bug', 'Flying'], h: 1.5, w: 56.0,
     dex: "Its blade arms are so sharp that Scyther can slice through a log without slowing down.",
     real: "A mantis shrimp punches so fast that it makes a bubble in the water, and the bubble popping stuns its prey." },
+
+  { id: 125, name: 'Electabuzz', types: ['Electric'], h: 1.1, w: 30.0,
+    dex: "Electabuzz drinks electricity from power lines and hums loudly the whole time it is cross.",
+    real: "Lightning is electricity jumping through the air. It heats the air red-hot in a flash, and the air crashing back together is the thunder." },
 
   { id: 129, name: 'Magikarp', types: ['Water'], h: 0.9, w: 10.0,
     dex: "Magikarp flops about uselessly, but legends say it can leap clean over a mountain.",
@@ -142,6 +154,10 @@ window.ROSTER = [
   { id: 133, name: 'Eevee', types: ['Normal'], h: 0.3, w: 6.5,
     dex: "Eevee can become many different Pokémon, depending on where it grows up and what it lives through.",
     real: "Every dog breed came from one wolf-like ancestor, shaped by people choosing which puppies to breed." },
+
+  { id: 135, name: 'Jolteon', types: ['Electric'], h: 0.8, w: 24.5,
+    dex: "Jolteon's fur is packed with static, and every hair stands on end with a crackle when it is cross.",
+    real: "Charge gathers on sharp points, which is why a lightning rod has a pointed tip: that is where the spark will strike." },
 
   { id: 136, name: 'Flareon', types: ['Fire'], h: 0.9, w: 25.0,
     dex: "Flareon's fluffy fur traps so much heat that the air above it shimmers on a cold morning.",
@@ -203,6 +219,10 @@ window.ROSTER = [
     dex: "Togepi stores up happiness inside its shell and shares it with anyone who is kind to it.",
     real: "An eggshell looks fragile, but its curved shape spreads the force - the same trick that keeps bridges and domes standing." },
 
+  { id: 181, name: 'Ampharos', types: ['Electric'], h: 1.4, w: 61.5,
+    dex: "The light on Ampharos' tail shines so far out to sea that ships use it to find the harbour in a storm.",
+    real: "A lighthouse bends its lamp through a curved glass lens so the beam stays bright for miles instead of fading out." },
+
   { id: 183, name: 'Marill', types: ['Water', 'Fairy'], h: 0.4, w: 8.5,
     dex: "The ball on its tail is full of oil, so Marill floats on the water without even trying.",
     real: "Things float when they weigh less than the water they push out of the way. That is how a steel ship floats even though a nail sinks." },
@@ -251,6 +271,10 @@ window.ROSTER = [
     dex: "It lives in a pack and never abandons a chase once it has started.",
     real: "A wolf pack wins by endurance, not speed: wolves can trot all day at walking pace." },
 
+  { id: 310, name: 'Manectric', types: ['Electric'], h: 1.5, w: 40.2,
+    dex: "Manectric stores a storm in its stiff mane and lets it out in one crackling burst.",
+    real: "Electric rays make a weak electric field and feel it change, which lets them find buried fish in muddy water." },
+
   { id: 321, name: 'Wailord', types: ['Water'], h: 14.5, w: 398.0,
     dex: "Wailord is the biggest Pokémon of all, and when it leaps the splash can be seen for miles.",
     real: "The blue whale is the largest animal that has ever lived: 30 metres long and heavier than any dinosaur we have found." },
@@ -275,9 +299,17 @@ window.ROSTER = [
     dex: "Piplup is proud and refuses help, even when it has got itself completely lost.",
     real: "Penguins cannot fly in the air, but underwater they fly at 35 km/h, using the same wing beats." },
 
+  { id: 405, name: 'Luxray', types: ['Electric'], h: 1.4, w: 42.0,
+    dex: "Luxray's eyes see straight through walls, and it can spot a friend from a mile off.",
+    real: "X-rays pass through skin and muscle but not through bone, which is how a doctor photographs the bones inside you." },
+
   { id: 448, name: 'Lucario', types: ['Fighting', 'Steel'], h: 1.2, w: 54.0,
     dex: "Lucario reads the aura of living things, so it knows exactly where you are even with its eyes shut.",
     real: "Bats find their way in total darkness by shouting and listening for the echo. It is called echolocation." },
+
+  { id: 466, name: 'Electivire', types: ['Electric'], h: 1.8, w: 138.6,
+    dex: "Electivire takes hold with both tails and sends the whole charge straight through whatever it has caught.",
+    real: "Electricity always takes the easiest path to the ground - which is exactly why standing under a tree in a storm is a bad idea." },
 
   { id: 491, name: 'Darkrai', types: ['Dark'], h: 1.5, w: 50.5,
     dex: "It gives people nightmares, but only to keep them away from it.",
@@ -290,6 +322,10 @@ window.ROSTER = [
   { id: 571, name: 'Zoroark', types: ['Dark'], h: 1.6, w: 81.1,
     dex: "It weaves illusions that fool a whole crowd at once.",
     real: "A mirage is real light bending through layers of air at different temperatures — your eyes are not lying." },
+
+  { id: 587, name: 'Emolga', types: ['Electric', 'Flying'], h: 0.4, w: 5.0,
+    dex: "Emolga sails between the treetops on a cape of skin, and the charge in its cheeks sparks when it is pleased.",
+    real: "Electricity and magnetism are one force. Run a current through a coil of wire and it becomes a magnet strong enough to lift iron." },
 
   { id: 637, name: 'Volcarona', types: ['Bug', 'Fire'], h: 1.6, w: 46.0,
     dex: "When the air turns cold, Volcarona scatters sparks from its six wings and warms the ground like a small sun.",
@@ -318,6 +354,10 @@ window.ROSTER = [
   { id: 776, name: 'Turtonator', types: ['Fire', 'Dragon'], h: 2.0, w: 212.0,
     dex: "Turtonator's back is a volcano in miniature, and the shell it hides in explodes when something steps on it.",
     real: "A tortoise's shell is living bone joined to its ribs, and the plates on its back wear smoother as the tortoise gets older." },
+
+  { id: 777, name: 'Togedemaru', types: ['Electric', 'Steel'], h: 0.3, w: 3.3,
+    dex: "Togedemaru rolls itself into a spiky ball and bowls at whatever is bothering it.",
+    real: "A hedgehog's spines are stiff hairs, and they only lie flat while the animal feels safe." },
 
   { id: 778, name: 'Mimikyu', types: ['Ghost', 'Fairy'], h: 0.2, w: 0.7,
     dex: "Mimikyu wears a home-made Pikachu costume because it wants to be loved as much as Pikachu is.",

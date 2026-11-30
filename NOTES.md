@@ -11,9 +11,9 @@ anything; the README is the player-facing doc, this is the working doc.
     dist/pokecatch.html          offline single file (gitignored, ~11.6 MB)
 
     index.html        shell, meta tags, results overlay, iOS fullscreen panel
-    style.css         overlay scrims, results card, chips, safe-area rules
+    style.css         overlay scrims, results card, safe-area rules
     src/game.js       all scenes + tuning (~1780 lines)
-    src/roster.js     84 species, order = dex grid order
+    src/roster.js     94 species, order = dex grid order
     tools/build_bg.py      photo -> rectified 16:9 backdrop
     tools/build_standalone.py
     tools/verify_site.py   asserts every referenced asset exists
@@ -21,9 +21,14 @@ anything; the README is the player-facing doc, this is the working doc.
 
 ## What is in it
 
-- 5 maps, picked on the menu, remembered in `localStorage['pokecatch.map']`:
-  ground (meadow), rocky, sea, dark, fire (volcano).
-- 84 species; pools are **ground 33 / rocky 15 / sea 15 / dark 13 / fire 21**.
+- 6 maps, picked from a table card on the right of the menu (name + type badges,
+  Up/Down work too), remembered in `localStorage['pokecatch.map']`:
+  ground (meadow), rocky, sea, dark, fire (volcano), electric (storm).
+- 94 species; pools are **ground 32 / rocky 15 / sea 15 / dark 13 / fire 21 /
+  electric 13**. The storm's 13 = Pikachu, Raichu, Zapdos (already in) plus ten
+  added for it: Voltorb, Electrode, Electabuzz, Jolteon, Ampharos, Manectric,
+  Luxray, Electivire, Emolga, Togedemaru. Emolga (Electric/Flying) also joins
+  the sky.
   The volcano's 21 = the 11 fire species that were already in (and had been
   falling back to the meadow) plus ten added for it: Charmeleon, Ninetales,
   Flareon, Typhlosion, Magcargo, Camerupt, Torkoal, Volcarona, Talonflame,
@@ -35,6 +40,13 @@ anything; the README is the player-facing doc, this is the working doc.
   **pages** past 60 species (84 = 60 + 24, arrows + Left/Right keys); it no
   longer shrinks the cells to fit everything on one screen.
 - High scores in `localStorage['pokecatch.v1']`, every run its own row.
+- Four balls cycle poke/great/master/**fast**. The first three are cosmetic; the
+  Fast Ball multiplies launch speed by 1.5 and nothing else, which means the arc
+  the player sees is a normal-ball arc (the dots are deliberately not rescaled),
+  the nice-throw ring is judged against the arc the ball will really fly, and the
+  bounce limit arrives at 52% of a pull instead of 81% (per-ball `bounceAt`;
+  it is NOT derived from `power` any more, precisely so raising the speed does
+  not quietly move the tolerance).
 
 Canvas is a fixed 1280x720 logical space, Phaser FIT + CENTER_BOTH.
 
@@ -45,11 +57,25 @@ Canvas is a fixed 1280x720 logical space, Phaser FIT + CENTER_BOTH.
     CFG.bounceSpeed 920       hitRadius 58         ballRadius 26    spriteSize 142
     CFG.maxOnScreen 4         spawnDelay 900       launcher {x:640, y:~560}
 
+    BALL_TRAITS.fast.power 1.5    -> lands 2.25x the arc (1.5^2)
+    BALL_TRAITS.fast.bounceAt 0.52-> red dots / "Oof!" from 52% of a full pull
+                                     (plain balls: 0.81, i.e. CFG.bounceSpeed).
+                                     Stated per ball on purpose: with the old
+                                     absolute speed, changing power silently moved
+                                     the tolerance too (1.25 gave 0.65).
+
+`DPR` (device pixel ratio, capped at 2) drives BOTH the canvas size (W*DPR x
+H*DPR) and each scene camera's zoom, with centerOn(W/2, H/2) so the world stays
+1280x720. A new scene must call crispCamera(this) at the top of create() or it
+renders 1:1 into the top-left quarter. Input handlers must read
+pointer.worldX/worldY: x/y are canvas pixels once the camera is zoomed, and the
+sling spent a while throwing at double the drag distance because of it.
+
 Spawn bands, per map (y in the 720-tall space; deliberate, do not "fix" to the
 horizon):
 
     ground 294-430    rocky 226-366    sea 234-364    dark 226-366
-    fire 230-372
+    fire 230-372     electric 220-360
 
 Measured art landmarks (frame fractions, for future band work):
 sea waterline 42.9%, sea waves from ~79%, hill slope from
@@ -61,10 +87,18 @@ foreground forest from ~50%.
     python3 tools/build_bg.py --src assets/rocky-hill.jpg --out16 assets/rocky-hill-16x9.jpg --bias 0.2
     python3 tools/build_bg.py --src assets/blue-sea.jpg   --out16 assets/blue-sea-16x9.jpg   --bias 1.0
     python3 tools/build_bg.py --src assets/dark-path.jpg  --out16 assets/dark-path-16x9.jpg  --bias 0.40
-    python3 tools/build_bg.py --src assets/4453.jpg       --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
+    python3 tools/build_bg.py --src assets/4453.jpg --shift 0.05 --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
+    python3 tools/build_bg.py --src assets/4452.jpg --bent --paper-level 210 \
+            --fit --out16 assets/electrical-storm-16x9.jpg
 
 `--bias` = how much of the crop's lost height comes off the TOP (0 keeps sky, 1
-keeps ground). `--rotate` exists because phones store the sensor frame and only
+keeps ground). `--shift` drops that fraction of the sheet's WIDTH off the left
+and scales the rest back up, which slides the picture left - the volcano uses
+0.05 to push its bare paper rim out of frame. `--shift-y` is the same vertically
+(storm 0.10). `--zoom Z --anchor EDGE` magnifies the 16:9 framing and holds one
+corner still: br (the default) keeps the bottom-right and so clips top+left,
+bl clips top+right, c crops evenly. The storm uses 1.10 anchored br, which takes
+out both of its paper rims and the top of the yellow ring with them. `--rotate` exists because phones store the sensor frame and only
 set an EXIF tag; PIL is used on purpose so the stored pixels are not
 auto-rotated. The sea at 1.0 keeps the waves and gives up the sun; that was a
 deliberate trade. The dark path takes **no** rotation: the sheet was drawn and
@@ -72,6 +106,31 @@ photographed with the path vertical, its EXIF orientation tag (6) is wrong for
 this file, and the 0.40 bias keeps both tree crowns and drops the bottom of the
 forest. Judge a sheet by what the child drew: branches grow up from the ground,
 the path leaves the bottom edge.
+
+Type badges for the menu: the PokeAPI Generation IX nameplates live in
+assets/custom/img/types/ (200x40, coloured pill + white glyph + the word). The
+menu wants only the sign, so `python3 tools/build_type_badges.py` cuts the glyph
+out of the left of each plate and sets it on a 64 px disc in the plate's own
+colour -> assets/types/<type>.png. Which types are needed is derived from MAPS,
+and so is the verify_site check, so a new map with a new type loads and is
+checked without touching a list.
+
+`--fit` picks the 16:9 window by crayon density instead of by eye: mask pigment
+and ink, slide every 16:9 window, take the densest that keeps `--fit-keep` (0.72)
+of the sheet's crayon. That is the answer to "the frame keeps leaving a bare
+margin down one side" - the storm went from 12.0% crayon in frame to 16.1% and
+lost its bright paper edge. `--bias/--shift/--shift-y/--zoom/--anchor` are the
+manual controls for the same job.
+
+`--bent` is for a sheet that was curled or propped when photographed, so its
+edges are curves: it fits each edge as a robust polynomial and unwraps with a
+Coons patch (perspective is only exact at four corners; a bent edge needs the
+whole boundary), then paints any leftover table along the frame with the sheet's
+own paper colour (`remove_table` - dark *warm* pixels, border-connected only, so
+a shadow inside the drawing survives). `--paper-level` lowers what blank paper
+maps to; 210 for the very pale storm sheet so yellow sprites have something to
+sit against. Both are the fallback chain's third path, not replacements for it:
+if the curves cannot be fitted, `--bent` prints so and uses the quad.
 
 Sheet detection falls back to a four-edge line fit when the biggest bright
 component covers under 45% of the frame, then to the paper-coloured bounding box
@@ -116,6 +175,11 @@ Also: **a hidden tab cannot enter fullscreen and freezes rAF**. Call
   floor and it was fine, but rocky was 7 once and read as "one Pokémon").
 
 ## House rules that came from the user
+
+- The results card must not autofocus the name field: the keyboard eats half a
+  phone screen, and the remembered name is a placeholder so "tap Save" is the
+  normal path. Focus the card (`#endCard`, tabindex -1), never `#nameInput`;
+  `Enter` on the card submits the form so the keyboard flow survives.
 
 - Everything must work on a phone in landscape; touch is primary.
 - Scores: no de-dupe, a repeat score appears twice.

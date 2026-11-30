@@ -30,6 +30,7 @@ STATIC = [
     "assets/blue-sea-16x9.jpg",
     "assets/dark-path-16x9.jpg",
     "assets/fiery-volcano-16x9.jpg",
+    "assets/electrical-storm-16x9.jpg",
     "assets/player.png",
     "assets/janbob_name.png",
 ]
@@ -63,9 +64,19 @@ def main() -> None:
         sys.exit("could not find the BALLS table in src/game.js")
     ball_names = re.findall(r"(\w+)\s*:", balls_block.group(1))
 
+    # Every type any map claims needs its badge (the menu draws them).
+    maps_block = re.search(r"const MAPS = \{(.*?)\n  \};", game_src, re.S)
+    if not maps_block:
+        sys.exit("could not find the MAPS table in src/game.js")
+    type_names = sorted({
+        t for types in re.findall(r"types:\s*\[([^\]]*)\]", maps_block.group(1))
+        for t in re.findall(r"'([^']+)'", types)
+    })
+
     wanted = list(STATIC)
     wanted += [f"assets/pokemon/{i}.png" for i in roster_ids]
     wanted += [f"assets/balls/{b}.png" for b in ball_names]
+    wanted += [f"assets/types/{t.lower()}.png" for t in type_names]
 
     for rel in wanted:
         path = ROOT / rel
@@ -84,7 +95,8 @@ def main() -> None:
     total_mb = sum(p.stat().st_size for p in checked) / 1e6
 
     print(f"checked {len(checked)} files, {total_mb:.1f} MB")
-    print(f"roster: {len(roster_ids)} species   balls: {', '.join(ball_names)}")
+    print(f"roster: {len(roster_ids)} species   balls: {', '.join(ball_names)}"
+          f"   type badges: {', '.join(type_names)}")
     if orphan:
         print(f"unused art in assets/pokemon: {', '.join(orphan)}")
     if thin:

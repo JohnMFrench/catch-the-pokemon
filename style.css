@@ -90,6 +90,8 @@ button { font-family: inherit; cursor: pointer; border: 0; background: none; col
   text-align: center;
 }
 
+.card:focus { outline: none; }   /* focused for the screen reader, not decoration */
+
 .card h1 {
   margin: 0 0 2px;
   font-size: clamp(30px, 7vw, 44px);

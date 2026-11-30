@@ -46,6 +46,12 @@ scripts, so the LAN URL is the reliable route on an iPhone).
 - Pull it **nearly all the way back** and the dotted arc turns **red**: that
   throw is too fast, the ball bounces off and the Pokémon says *Oof!*. The
   threshold is ~90% of a full pull, so only a hard yank bounces.
+- Every fourth throw is a **Fast Ball**. It leaves your hand much harder, so the
+  dotted arc is a lie — it shows where a normal ball would land and this one goes
+  more than twice as far. Aim **short**: put the aim ring between you and the
+  Pokémon. It turns green when the throw will actually connect, and the dots go
+  red much earlier than usual because it only takes 52% of a full pull to make
+  it bounce.
 - A bad throw is not wasted: the ball **bounces off the grass** and comes back
   up, and each bounce takes the heat out of the throw, so a ball that has hit
   the ground can still catch. Pulling the sling the wrong way (up) fires it at
@@ -79,14 +85,24 @@ exits fullscreen exactly as before (verified both ways).
 |---|---|
 | Round length | 120 seconds |
 | Sling throw that lands | +100 |
-| **Nice throw** — the aim ring is green (lined up on a Pokémon's hitbox) | **+150** |
+| **Nice throw** — the aim ring is green (the throw will land on a Pokémon) | **+150** |
+| **Fast Ball** — lands 2.25× further than the dots; aim short | same points |
 | Tap a Pokémon (auto-aim) | +25 |
 | Pokémon on screen | up to 4, standing still |
-| Pokédex | 84 species to find; caught ones stay caught |
+| Pokédex | 94 species to find; caught ones stay caught |
 | High scores | top 10, saved in the browser (`localStorage`), with a name — every run is its own row, so the same player can appear more than once |
 | New record | beating the best score on the board banners the results card with the old number |
 
 Score and Pokédex are per-browser-profile. Nothing leaves the machine.
+
+**The end-of-round card does not put the cursor in the name field.** The name you
+used last is loaded as the *placeholder*, so the usual visit is "tap Save and
+play again" — and on a phone, focusing a text field slides the keyboard up over
+half the game for a name that is not being changed. Focus goes to the card
+instead, which still announces the dialog to a screen reader; `Enter` saves the
+remembered name, and tapping the field (or Tab) puts the cursor in it when a new
+name really is wanted. When the score does not make the board, the form is not
+shown at all and `Enter` does nothing.
 
 ## Files
 
@@ -98,9 +114,11 @@ Score and Pokédex are per-browser-profile. Nothing leaves the machine.
     assets/player.png       Janbob, the player: cut from
                             assets/custom/img/player.jpg by tools/build_player.py
     assets/janbob_name.png  the handwritten name off the same sheet (menu only)
-    assets/balls/<colour>.png  the three hand-drawn balls (320px, alpha), cut from
+    assets/types/<type>.png    8 type badges (64px, alpha) cut from the PokeAPI
+                               Generation IX type nameplates, by build_type_badges.py
+    assets/balls/<name>.png    the four hand-drawn balls (320px, alpha), cut from
                             assets/custom/img/pokeballs.jpg by tools/build_balls.py
-    assets/pokemon/<id>.png 84 sprites, 320px, from the PokeAPI sprites repo
+    assets/pokemon/<id>.png 94 sprites, 320px, from the PokeAPI sprites repo
     assets/fonts/Fredoka.ttf  chunky rounded UI font (SIL Open Font License)
     vendor/phaser.min.js    Phaser 3.90
     tools/build_standalone.py  inlines everything -> dist/pokecatch.html (offline)
@@ -129,19 +147,28 @@ rotation order (see above). `BALL_SIZE` (84) is the sprite frame on screen — t
 drawings have paper margins baked in, so the ball itself is a bit smaller than
 that number.
 
-The sprites are cut from the photo of the crayon sheet by `tools/build_balls.py`
-(needs opencv/numpy/pillow, `uv pip install` them or use the project `.venv`).
-If `assets/balls/` is ever empty the game draws its own ball with Graphics
-instead, so nothing breaks.
+The sprites are cut from photos of the crayon sheets by `tools/build_balls.py`
+(needs opencv/numpy/pillow, `uv pip install` them or use the project `.venv`):
+
+    python3 tools/build_balls.py                  # the three-ball sheet, named by hue
+    python3 tools/build_balls.py --src assets/fastball.jpg --count 1 --name fast
+
+A one-drawing sheet is found by its **pigment**, not by `marks()`: on a big sheet
+the paper's own shadow and the table are dark enough to pass as ink and are the
+biggest blobs in frame, so the crayon is the only reliable thing to look for.
+`--name` exists because the hue guess calls the Fast Ball "orange", and there is
+already an orange one. If `assets/balls/` is ever empty the game draws its own
+ball with Graphics instead, so nothing breaks.
 
 ## Ball rotation
 
-Three balls, **purely cosmetic**: they all score the same `pointsPerCatch`.
-There is no power, catch-rate or scoring difference between them.
+Four balls. Three of them are **cosmetic**: poké, great and master all throw the
+same and score the same `pointsPerCatch`. The **Fast Ball is the exception** —
+see below.
 
 - The ball in hand cycles **poké (orange) → great (blue) → master (purple) →
-  poké …**, advancing one step per throw, and the new ball appears when the
-  thrown one lands.
+  fast (orange/yellow with the black Y) → poké …**, advancing one step per
+  throw, and the new ball appears when the thrown one lands.
 - The ball in flight keeps the look it was thrown with; the swap happens in
   `resetBall()`, never mid-air.
 - Each round starts on the Poké Ball (`ballIndex = 0` in `GameScene.create`).
@@ -152,6 +179,37 @@ There is no power, catch-rate or scoring difference between them.
 
 To make one of them worth extra points later, that is the only place to touch —
 `finishCatch()` currently adds `CFG.pointsPerCatch` regardless of `ballName`.
+
+## The Fast Ball
+
+`BALL_TRAITS` in `src/game.js` is where a ball stops being cosmetic:
+
+    const BALL_TRAITS = { fast: { power: 1.5, bounceAt: 0.52 } };
+
+`power` multiplies the launch speed only. The dotted arc and the crosshair are
+still drawn for a **normal** ball, so a Fast Ball lands 1.5² = **2.25× further
+than the dots say**. The player's job is to aim short — between Janbob and the
+creature — and let the ball make up the distance. Two things make that a rule
+rather than a guess:
+
+- **Green means "this throw lands".** The nice-throw test is judged on the arc
+  the ball in hand will actually fly, not on the arc the player is looking at.
+  So with a Fast Ball in hand the ring only goes green when the crosshair sits
+  *closer to Janbob* than the creature is — the green ring is the game telling
+  you to throw softer and let the ball do the rest.
+- **Less tolerance for a hard throw.** `bounceAt` is the share of a full pull
+  that makes that ball bounce, so the tolerance is stated in the unit the player
+  feels. Plain balls sit at 0.81 (that is `CFG.bounceSpeed`, 828 of a 1020 full
+  pull); the Fast Ball sits at **0.52** — a fifth tighter than the 0.65 it landed
+  on when its speed was only +25%, because at +50% it takes so little pull to
+  reach a creature that the "too hard" line has to stay clearly below the pull
+  the game wants. Past that the dots turn red and the ball bounces off with an
+  *Oof!*. `ballBounceSpeed()` does the conversion, per ball, so raising a ball's
+  `power` no longer silently moves its tolerance with it.
+
+Tap-to-throw still lands: `aimPointFor(pk, power)` solves the throw the ball in
+hand will actually make, so the auto-aim is never short. Tap throws stay
+excluded from nice throws, Fast Ball or not.
 
 ## Janbob, the player
 
@@ -192,11 +250,23 @@ Picked on the menu before the round starts; the choice is remembered in
 `localStorage` (`pokecatch.map`) and the round is played entirely from that
 map's creature pool. The map name sits in the HUD under the score.
 
-    Ground & Sky   33 species — normal and flying, plus whatever no other map claims
+The picker is a **table on its own card**, down the right-hand side: one row per
+map, name on the left and the map's types as **badges** on the right — a round
+disc in the type's own colour with its white glyph, cut from the official type
+nameplates by `tools/build_type_badges.py` (a 200x40 plate is far too wide for a
+row, and its word duplicates the label). The chosen row is highlighted in
+yellow. It replaced a row of six pills (14 px text over the busiest part of
+the drawing) when the sixth map arrived, and it is easier to read at arm's
+length on a phone. Up/Down arrows move the selection, so the menu is playable
+without a pointer. The menu mascot that used to bob on the grass is gone - it sat
+exactly where the card goes, and the menu reads calmer without it.
+
+    Ground & Sky   32 species — normal and flying, plus whatever no other map claims
     Rocky Hill     15 species — rock and ground, Onix through Camerupt
     Blue Sea       15 species — water, Squirtle through Quaxly
     Dark Path      13 species — dark, Umbreon through Zoroark
     Fiery Volcano  21 species — fire, Charmander through Fuecoco
+    Electrical Storm 13 species — electric, Pikachu through Togedemaru
 
 A species belongs to **every** map whose types it has, decided by
 `mapsForTypes()` in `src/game.js`. A dual type is therefore at home in both: a
@@ -213,7 +283,9 @@ the paper out of the photo, white-balances on the unpainted paper, and crops to
     python3 tools/build_bg.py --src assets/rocky-hill.jpg --out16 assets/rocky-hill-16x9.jpg --bias 0.2
     python3 tools/build_bg.py --src assets/blue-sea.jpg   --out16 assets/blue-sea-16x9.jpg   --bias 1.0
     python3 tools/build_bg.py --src assets/dark-path.jpg  --out16 assets/dark-path-16x9.jpg  --bias 0.40
-    python3 tools/build_bg.py --src assets/4453.jpg       --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
+    python3 tools/build_bg.py --src assets/4453.jpg --shift 0.05 --out16 assets/fiery-volcano-16x9.jpg --bias 0.15
+    python3 tools/build_bg.py --src assets/4452.jpg --bent --paper-level 210 \
+            --fit --out16 assets/electrical-storm-16x9.jpg
 
 `--bias` is how much of the crop's lost height comes off the top: 0 keeps all the
 sky, 1 keeps all the ground. Every sheet is roughly 1.1–1.3:1 against a 1.78:1
@@ -248,6 +320,50 @@ full crater with the lava. The cone runs off the bottom edge, which is what the
 child drew — the mountain fills the sheet. At 0.45 and above the smoke clouds
 start to be sliced; at 0.75 the crater itself is cut.
 
+`--shift 0.05` (new with this sheet) is the horizontal cousin of `--bias`: it
+drops 5% of the sheet's width off the **left** and lets the 16:9 crop scale back
+up, so the picture slides left and magnifies by 5.3%. That sheet rectified with
+about 10 px of bare paper down its left edge, and the rim trim would not take it
+(it never ran past half a column). Sliding the sheet is the honest fix - nothing
+is retouched, the paper edge simply leaves the frame.
+
+**Electrical Storm is a bent sheet**, and that breaks the perspective quad in a
+way the earlier sheets never did. A quad can only be exact at four points, so
+where the paper bows outward it keeps a sliver of the wooden table, and where it
+bows inward it shaves paper. `--bent` fits each of the four edges as a robust
+polynomial instead of a line and unwraps the sheet with a **Coons patch**, so the
+real paper boundary lands on the frame edge along its whole length. What the
+unwarp still cannot reach — the few pixels where the paper rolls into shadow —
+is painted out with the sheet's own paper colour (`remove_table`): the table is
+the only dark *warm* thing in these photos, so low `L` with `a` and `b` both
+above neutral finds it, and only blobs that touch the frame border are touched,
+so a dark shadow inside the drawing is left alone. Crop bias is 0.0: the storm
+keeps the yellow ring, the orange bolts and the top of the rain, and gives up the
+bottom of the blue lines, which run off the sheet anyway.
+
+**The storm is framed by `--fit`, not by eye**, because framing it by hand kept
+leaving an empty side. These sheets do not fill their paper: the child works in
+the middle, and the margin photographs as white. `--fit` builds a mask of the
+crayon itself (pigment or ink, as against paper), then searches every 16:9 window
+and takes the densest one that still keeps `--fit-keep` (0.72) of all the crayon
+on the sheet. The frame is chosen by the pencil marks, so a bare paper edge — or
+a third of the frame of nothing, which is what the right-hand side had — cannot
+happen. Numbers for this sheet: 12.0% of the frame was crayon before, 16.1%
+after, and no edge is brighter than the middle any more (a bright edge is what
+bare paper looks like).
+
+`--shift-y`/`--zoom`/`--anchor` still exist for when a sheet needs nudging by
+hand: `--shift-y 0.10` drops a tenth of the height off the top (the vertical twin
+of `--shift`), and `--zoom 1.10 --anchor br` closes in while holding the
+bottom-right corner still — holding a corner means the **top and the side away
+from it** leave the frame. `--zoom` is magnification, so 1.10 is "10% closer".
+
+`--paper-level 210` (default 228) is the other half of making a very pale sheet
+usable: the same white balance, just mapped to a softer off-white, so yellow
+electric sprites have something to stand against without dulling the crayon
+colours. It scales the whole sheet, so the child's colours keep their
+relationship to each other.
+
 The hill runs at 0.2: sun, peak and rocky ground all survive. The sea runs at
 **1.0**, bottom-aligned, because anything less sliced the tops off the waves —
 the sea foreground is the point of that drawing, so it won. What it costs is the
@@ -259,7 +375,7 @@ re-check them if a sheet is redrawn.
 Because the drawings put their ground at different heights, the band Pokémon
 spawn in belongs to the map (`field:` in `MAPS`), not to one global value:
 294–430 on the meadow, 226–366 on the hill, 234–364 on the sea, 226–366 on the
-dark path, 230–372 on the volcano. The non-meadow maps sit deliberately high —
+dark path, 230–372 on the volcano, 220–360 on the storm. The non-meadow maps sit deliberately high —
 "up towards the top of the screen", not "standing on the horizon", so the horizon
 line is not a constraint on where they appear. On the dark path that puts the
 creatures up in the tree line, above the point where the path widens; on the
@@ -295,6 +411,27 @@ real world), so adding a Pokémon means adding all of its data in one place.
 `tools/dexdata.json` keeps the height/weight/types that came back from PokeAPI.
 The entry screen is the `DexEntry` scene in `src/game.js`; first-catch dates are
 stored in `localStorage` under `caughtAt`, keyed by species id.
+
+## Sharp text on any screen
+
+The game lays out at 1280x720 whatever the display, but the canvas behind it is
+not 720 rows of pixels on a HiDPI screen. `DPR` in `src/game.js` is the device
+pixel ratio, capped at 2; the canvas is created at 1280·DPR × 720·DPR and every
+scene calls `crispCamera()` first thing in `create()`, which zooms the camera to
+`DPR` and centres the 1280x720 world on it. Text is rasterised at the same ratio
+(`resolution: DPR` in `label()`), so glyphs are drawn at 2x instead of being
+stretched. World coordinates are unchanged, which is why every layout number in
+that file still means what it always meant.
+
+Without it the whole game is a 1280x720 image scaled up to the screen and every
+glyph is smeared by that upscale. Measuring the same map table at 2x: 0.2% of
+pixels sat on a strong edge before, 1.5% after, with the 99.5th-percentile
+gradient going from 51 to 144 — that is the difference between "soft" and "read".
+
+The one trap: with a zoomed camera `pointer.x/y` are **canvas** pixels, not world
+ones, so the throw code uses `pointer.worldX/worldY`. A drag read from `x/y` came
+out twice as long as the finger moved and hurled every ball at full power.
+Interactive zones hit-test through the camera, so they need no change.
 
 ## Tuning
 
@@ -365,7 +502,7 @@ first push. `gh api repos/<user>/catch-the-pokemon/pages` shows the build status
 
 Why the split matters: the page itself is ~2 kB, CSS 5 kB, game code ~55 kB,
 Phaser 1.2 MB (cached by the browser after the first load), and the art loads on
-demand — 84 sprites at ~50 kB each plus the crayon background at 525 kB. One
+demand — 94 sprites at ~50 kB each plus the crayon background at 525 kB. One
 6.3 MB file meant a long blank screen on mobile; this way the title screen is up
 in about a second and the loader bar covers the rest.
 

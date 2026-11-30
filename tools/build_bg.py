@@ -210,6 +210,208 @@ def rectify(img, quad, inset=EDGE_TRIM):
     return out[inset:oh - inset, inset:ow - inset]
 
 
+# --------------------------------------------------- bent (non-flat) sheets
+# A sheet that was bent, curled or propped up has four edges that are *curves*,
+# not lines. A perspective quad can only be right at four points, so it leaves a
+# sliver of table along whichever edge bows outward and shaves paper off the one
+# that bows in. These three functions fit the edges as polynomials and unwarp the
+# sheet with a Coons patch, which puts the real paper boundary on the frame edge
+# everywhere instead of at four corners.
+
+def _paper_filled(img):
+    """Largest bright blob, holes filled: the sheet with no strokes cut into it."""
+    m, s = _paper_mask(img)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    _, lab, stats, _ = cv2.connectedComponentsWithStats(m, 8)
+    i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    m = (lab == i).astype(np.uint8)
+    contours, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    filled = np.zeros_like(m)
+    cv2.drawContours(filled, contours, -1, 1, -1)
+    return filled, s
+
+
+def _robust_poly(x, y, deg=3, iters=6, guard=2.5):
+    """Polynomial fit that ignores the handful of rows a stroke or shadow wrecks."""
+    keep = np.ones(len(x), bool)
+    p = np.polyfit(x, y, deg)
+    for _ in range(iters):
+        r = y - np.polyval(p, x)
+        med = np.median(r[keep])
+        mad = np.median(np.abs(r[keep] - med)) + 1e-6
+        keep = np.abs(r - med) < guard * mad
+        if keep.sum() < 50:
+            break
+        p = np.polyfit(x[keep], y[keep], deg)
+    return p
+
+
+def _edge_curves(img):
+    """The sheet's four edges as polynomials, plus its extent, in small coords."""
+    filled, s = _paper_filled(img)
+    H, W = filled.shape
+    top = np.where(filled.any(axis=0), filled.argmax(axis=0), -1)
+    bot = np.where(filled.any(axis=0), H - 1 - filled[::-1].argmax(axis=0), -1)
+    left = np.where(filled.any(axis=1), filled.argmax(axis=1), -1)
+    right = np.where(filled.any(axis=1), W - 1 - filled[:, ::-1].argmax(axis=1), -1)
+    cols = np.nonzero(top >= 0)[0]
+    rows = np.nonzero(left >= 0)[0]
+    if len(cols) < 200 or len(rows) < 200:
+        return None
+    x0, x1 = [int(round(v)) for v in np.percentile(cols, [0.3, 99.7])]
+    y0, y1 = [int(round(v)) for v in np.percentile(rows, [0.3, 99.7])]
+    cx = np.arange(x0, x1 + 1)
+    cy = np.arange(y0, y1 + 1)
+    return dict(
+        s=s, x0=x0, x1=x1, y0=y0, y1=y1,
+        top=_robust_poly(cx.astype(float), top[cx].astype(float)),
+        bot=_robust_poly(cx.astype(float), bot[cx].astype(float)),
+        left=_robust_poly(cy.astype(float), left[cy].astype(float)),
+        right=_robust_poly(cy.astype(float), right[cy].astype(float)),
+    )
+
+
+def unwarp_sheet(img, inset=0.004):
+    """Flatten a bent sheet with a Coons patch fitted to its four edge curves.
+
+    The patch blends the top and bottom curves across u with the left and right
+    curves across v, so every output pixel samples the point that really belongs
+    there. `inset` (a fraction of the sheet) shaves the paper's own soft edge,
+    which is what EDGE_TRIM does for the perspective path.
+    """
+    c = _edge_curves(img)
+    if c is None:
+        return None
+    s = c["s"]
+    x0, x1 = c["x0"] / s, c["x1"] / s          # small coords -> full-res pixels
+    y0, y1 = c["y0"] / s, c["y1"] / s
+
+    def curve(p, v):                            # evaluate a fit, small -> full res
+        return np.polyval(p, v * s) / s
+
+    uu = np.linspace(0.0, 1.0, 512)
+    ow = int(round(np.mean(curve(c["right"], y0 + uu * (y1 - y0)) -
+                           curve(c["left"], y0 + uu * (y1 - y0)))))
+    oh = int(round(np.mean(curve(c["bot"], x0 + uu * (x1 - x0)) -
+                           curve(c["top"], x0 + uu * (x1 - x0)))))
+    if not (0.25 < ow / oh < 4.0):
+        return None
+
+    U, V = np.meshgrid(np.linspace(inset, 1 - inset, ow),
+                       np.linspace(inset, 1 - inset, oh))
+    X = x0 + U * (x1 - x0)
+    Y = y0 + V * (y1 - y0)
+    Ty, By = curve(c["top"], X), curve(c["bot"], X)
+    Lx, Rx = curve(c["left"], Y), curve(c["right"], Y)
+    TLx, TLy = x0, curve(c["top"], np.array([x0]))[0]
+    TRx, TRy = x1, curve(c["top"], np.array([x1]))[0]
+    BLx, BLy = x0, curve(c["bot"], np.array([x0]))[0]
+    BRx, BRy = x1, curve(c["bot"], np.array([x1]))[0]
+
+    # Coons: bilinear blend of the four boundary curves minus the bilinear blend
+    # of the four corners (which the edge terms each counted twice)
+    mapx = (X + (1 - U) * Lx + U * Rx
+            - ((1 - U) * (1 - V) * TLx + U * (1 - V) * TRx
+               + (1 - U) * V * BLx + U * V * BRx))
+    mapy = ((1 - V) * Ty + V * By + Y
+            - ((1 - U) * (1 - V) * TLy + U * (1 - V) * TRy
+               + (1 - U) * V * BLy + U * V * BRy))
+    out = cv2.remap(img, mapx.astype(np.float32), mapy.astype(np.float32),
+                    interpolation=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    print("  sheet unwarped with a Coons patch: %dx%d (aspect %.3f)"
+          % (out.shape[1], out.shape[0], out.shape[1] / out.shape[0]))
+    return out
+
+
+def remove_table(img, feather=3):
+    """Paint out any table left along the frame edge, with the sheet's own paper.
+
+    Even a good unwarp leaves a few pixels of table where the paper's edge rolls
+    into shadow. The table is the only dark *warm* thing in these photos - the
+    blue crayon is dark but cool, the paper is bright - so `L` low with a and b
+    both above neutral picks it out. Only blobs that reach the frame border are
+    touched, so a dark warm shadow inside the drawing is left alone, and a light
+    blur across the new edge keeps it from reading as a cut-out.
+    """
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    L = lab[:, :, 0].astype(np.int16)
+    a = lab[:, :, 1].astype(np.int16) - 128
+    b = lab[:, :, 2].astype(np.int16) - 128
+    m = ((L < 140) & (a > 0) & (b > 6)).astype(np.uint8)
+    n, lab_cc = cv2.connectedComponents(m, 8)
+    border = set(lab_cc[0, :]) | set(lab_cc[-1, :]) | set(lab_cc[:, 0]) | set(lab_cc[:, -1])
+    m = (m & np.isin(lab_cc, [i for i in border if i])).astype(np.uint8)
+    if not m.any():
+        return img, 0
+    paper = paper_pixels(img)
+    if not paper.any():
+        return img, 0
+    col = np.median(img[paper > 0], axis=0)
+    grown = cv2.dilate(m, np.ones((2 * feather + 1, 2 * feather + 1), np.uint8))
+    out = img.copy()
+    out[grown > 0] = col
+    blur = cv2.GaussianBlur(out, (0, 0), 2.0)
+    alpha = cv2.GaussianBlur(grown.astype(np.float32) / 255.0, (0, 0), 2.0)[..., None]
+    out = (out * (1 - alpha) + blur * alpha).astype(np.uint8)
+    return out, int((grown > 0).sum())
+
+
+# --------------------------------------------------- framing on the drawing
+CRAYON_CHROMA = 28.0   # colourfulness that counts as pigment rather than paper
+CRAYON_DARK = 120.0    # ink is dark; paper between strokes is not
+FIT_SCAN = 600         # px wide the search runs at (positions are scaled back up)
+
+
+def crayon_mask(img):
+    """Pixels that are crayon - pigment or ink - as opposed to bare paper."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    L = lab[:, :, 0].astype(np.float32)
+    chroma = np.hypot(lab[:, :, 1].astype(np.float32) - 128,
+                      lab[:, :, 2].astype(np.float32) - 128)
+    return ((chroma > CRAYON_CHROMA) | (L < CRAYON_DARK)).astype(np.uint8)
+
+
+def fit_window(img, keep=0.72, aspect=16.0 / 9.0):
+    """The 16:9 window with the most crayon in it that still keeps `keep` of all
+    the crayon on the sheet.
+
+    These drawings do not fill their paper: the child works in the middle and
+    leaves margins, and the margins photograph as white. Cropping by eye leaves
+    an empty side (it kept happening). This searches every window and takes the
+    densest one, with a floor on how much of the drawing has to survive, so the
+    frame is chosen by the pencil marks instead of by the sheet's edges. A bare
+    paper edge on one side is then a thing that cannot happen.
+    """
+    H, W = img.shape[:2]
+    m = crayon_mask(img)
+    s = FIT_SCAN / float(W)
+    sm = cv2.resize(m * 255, (FIT_SCAN, int(round(H * s))), interpolation=cv2.INTER_AREA)
+    sw, sh = sm.shape[1], sm.shape[0]
+    ii = cv2.integral((sm > 60).astype(np.float32))
+    total = ii[-1, -1]
+    if total <= 0:
+        return None
+
+    best = None
+    for w in range(int(sw * 0.60), sw + 1, 4):
+        h = int(round(w / aspect))
+        if h > sh:
+            continue
+        for x in range(0, sw - w + 1, 3):
+            for y in range(0, sh - h + 1, 3):
+                inner = ii[y + h, x + w] - ii[y, x + w] - ii[y + h, x] + ii[y, x]
+                if inner / total < keep:
+                    continue
+                dens = inner / (w * h)
+                if best is None or dens > best[0]:
+                    best = (dens, inner / total, x, y, w, h)
+    if best is None:
+        return None
+    dens, kept, x, y, w, h = best
+    return (int(round(x / s)), int(round(y / s)),
+            int(round(w / s)), int(round(h / s)), dens, kept)
+
+
 def trim_paper_rim(img, thr=0.50, cap=0.015):
     """Shave the white paper rim the crayon never reached, per edge.
 
@@ -284,6 +486,36 @@ def main():
     ap.add_argument("--bias", type=float, default=0.0,
                     help="fraction of the 16:9 crop's lost height taken from the TOP "
                          "(0 = keep the sky, 1 = keep the ground)")
+    ap.add_argument("--paper-level", type=float, default=PAPER_LEVEL, metavar="N",
+                    help="what blank paper is mapped to, 0-255 (default %d). Lower it "
+                         "for a pale sheet that needs to sit further back behind the "
+                         "sprites - the whole sheet scales, so the crayon colours keep "
+                         "their relationship to each other" % PAPER_LEVEL)
+    ap.add_argument("--shift", type=float, default=0.0, metavar="F",
+                    help="fraction of the sheet's width to drop off the LEFT, which "
+                         "slides the picture left and scales it up to fill the frame "
+                         "(0.05 pushes a strip of bare paper edge out of view)")
+    ap.add_argument("--shift-y", type=float, default=0.0, metavar="F",
+                    help="the same thing vertically: drop F of the sheet's height off "
+                         "the TOP, sliding the picture up")
+    ap.add_argument("--fit", action="store_true",
+                    help="choose the 16:9 window by where the crayon is: the densest "
+                         "window that still keeps --fit-keep of the drawing, which is "
+                         "how you stop leaving a bare margin down one side")
+    ap.add_argument("--fit-keep", type=float, default=0.72, metavar="F",
+                    help="share of the sheet's crayon that must survive --fit "
+                         "(default 0.72; lower crops tighter, higher keeps more of "
+                         "the drawing and more paper)")
+    ap.add_argument("--zoom", type=float, default=1.0, metavar="Z",
+                    help="magnify the 16:9 framing by Z (1.1 = 10%% closer) before it "
+                         "is scaled to 1920x1080")
+    ap.add_argument("--anchor", default="br", metavar="EDGE",
+                    help="which corner of the crop holds still while --zoom closes in: "
+                         "tl, tr, bl, br (default br) or c for the middle")
+    ap.add_argument("--bent", action="store_true",
+                    help="the sheet was bent or curled when it was photographed, so its "
+                         "edges are curves: unwarp it with a Coons patch fitted to those "
+                         "curves and paint out any table left along the edge")
     args = ap.parse_args()
     src = args.src
 
@@ -298,14 +530,21 @@ def main():
         print("rotated %d deg clockwise" % args.rotate)
     print("source %dx%d" % (img.shape[1], img.shape[0]))
 
-    quad = find_sheet(img)
-    print("sheet corners %s" % np.round(quad, 0).astype(int).tolist())
-    art = rectify(img, quad)
-    print("rectified %dx%d (aspect %.3f), %d px of soft edge trimmed"
-          % (art.shape[1], art.shape[0], art.shape[1] / art.shape[0], EDGE_TRIM))
+    art = unwarp_sheet(img) if args.bent else None
+    if art is None:
+        if args.bent:
+            print("  bent unwarp failed -> falling back to the perspective quad")
+        quad = find_sheet(img)
+        print("sheet corners %s" % np.round(quad, 0).astype(int).tolist())
+        art = rectify(img, quad)
+        print("rectified %dx%d (aspect %.3f), %d px of soft edge trimmed"
+              % (art.shape[1], art.shape[0], art.shape[1] / art.shape[0], EDGE_TRIM))
+    else:
+        art, painted = remove_table(art)
+        print("  table painted out along the frame edge: %d px" % painted)
 
     mask = paper_pixels(art)
-    clean_f, med, gains = white_balance(art, mask)
+    clean_f, med, gains = white_balance(art, mask, target=args.paper_level)
     clean = clean_f.astype(np.uint8)
     print("paper pixels %.1f%%  median BGR %s -> %s"
           % (100 * mask.mean(), med.astype(int).tolist(),
@@ -316,6 +555,22 @@ def main():
     print("paper rim trimmed T%d B%d L%d R%d -> %dx%d (aspect %.3f)"
           % (*rim, clean.shape[1], clean.shape[0], clean.shape[1] / clean.shape[0]))
 
+    # --shift: drop a slice off the left edge and let the 16:9 crop scale back up,
+    # which slides the picture left by that fraction. Used to push the bare paper
+    # rim of a sheet out of frame without touching the drawing.
+    x_shift = int(round(max(0.0, min(0.45, args.shift)) * clean.shape[1]))
+    if x_shift:
+        clean = clean[:, x_shift:]
+        print("shifted left: %d px dropped from the left (%.1f%% of the sheet, "
+              "%.1f%% magnification)" % (x_shift, 100 * args.shift,
+                                         100 * (1 / (1 - args.shift) - 1)))
+    y_shift = int(round(max(0.0, min(0.45, args.shift_y)) * clean.shape[0]))
+    if y_shift:
+        clean = clean[y_shift:, :]
+        print("shifted up: %d px dropped from the top (%.1f%% of the sheet, "
+              "%.1f%% magnification)" % (y_shift, 100 * args.shift_y,
+                                         100 * (1 / (1 - args.shift_y) - 1)))
+
 
     lab = cv2.cvtColor(art, cv2.COLOR_BGR2LAB)
     chroma = np.hypot(lab[:, :, 1].astype(np.float32) - 128, lab[:, :, 2].astype(np.float32) - 128)
@@ -325,12 +580,37 @@ def main():
 
     # ---- outputs
     t, b, l, r = rim
-    art_cropped = art[t:art.shape[0] - b, l:art.shape[1] - r]
+    art_cropped = art[t:art.shape[0] - b, l:art.shape[1] - r][:, x_shift:]
     h16 = int(round(clean.shape[1] / (16 / 9)))
     spare = clean.shape[0] - h16
     y0 = int(round(max(0, spare) * max(0.0, min(1.0, args.bias))))
-    cover = clean[y0:y0 + h16]
+    wx, wy, ww, wh = 0, y0, clean.shape[1], h16
     print("16:9 crop from y=%d of %d spare px (bias %.2f from top)" % (y0, spare, args.bias))
+
+    # --zoom closes in on the framing and holds one corner of it still, which is
+    # how you crop a bare paper edge off a second side without re-framing by eye.
+    z = max(1.0, args.zoom)
+    if z > 1.0:
+        nw, nh = int(round(ww / z)), int(round(wh / z))
+        ax = {"l": 0.0, "c": 0.5, "r": 1.0}.get(
+            args.anchor[1] if len(args.anchor) > 1 else "c", 0.5)
+        ay = {"t": 0.0, "c": 0.5, "b": 1.0}.get(args.anchor[0], 0.5)
+        wx += int(round((ww - nw) * ax))
+        wy += int(round((wh - nh) * ay))
+        ww, wh = nw, nh
+        print("zoomed %.2fx anchored %s: window %dx%d at (%d,%d)"
+              % (z, args.anchor, ww, wh, wx, wy))
+    if args.fit:
+        box = fit_window(clean, args.fit_keep)
+        if box is None:
+            print("  --fit found no window keeping that much crayon; the bias/zoom "
+                  "framing stands")
+        else:
+            wx, wy, ww, wh, dens, kept = box
+            print("fit: %dx%d at (%d,%d) - %.0f%% of the frame is crayon, "
+                  "keeps %.0f%% of the sheet's crayon"
+                  % (ww, wh, wx, wy, 100 * dens, 100 * kept))
+    cover = clean[wy:wy + wh, wx:wx + ww]
 
     if args.out16:
         save_jpeg(args.out16,

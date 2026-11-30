@@ -52,16 +52,47 @@ def marks(img):
     return (L < 110) | (chroma > 40)
 
 
-def find_balls(img):
-    """Bounding boxes of the three drawings, sorted top to bottom."""
-    m = marks(img).astype(np.uint8)
-    m[:, int(img.shape[1] * 0.83):] = 0        # wooden table on the right edge
+def paper_box(img):
+    """Bounding box of the sheet itself, so a single drawing can be found
+    without the wooden table being mistaken for one (the table is dark, which is
+    exactly what `marks` looks for)."""
+    lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+    L = lab[:, :, 0].astype(np.float32)
+    chroma = np.hypot(lab[:, :, 1].astype(np.float32) - 128,
+                      lab[:, :, 2].astype(np.float32) - 128)
+    m = ((L > 165) & (chroma < 34)).astype(np.uint8)
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((45, 45), np.uint8))
+    _, _, stats, _ = cv2.connectedComponentsWithStats(m, 8)
+    i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    return tuple(int(v) for v in stats[i, :4])
+
+
+def find_balls(img, count=3):
+    """Bounding boxes of the drawings, sorted top to bottom."""
+    if count == 1:
+        # One drawing on a big sheet: find it by its PIGMENT, not by `marks`.
+        # The paper's own shadow and the table are dark enough to pass `marks`,
+        # and on this photo they are the biggest blobs by far; the crayon is the
+        # only strongly coloured thing in the frame. Dilating the pigment pulls
+        # in the black outline, which is what the silhouette step then traces.
+        lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+        chroma = np.hypot(lab[:, :, 1].astype(np.float32) - 128,
+                          lab[:, :, 2].astype(np.float32) - 128)
+        m = (chroma > 40).astype(np.uint8)
+        px, py, pw, ph = paper_box(img)
+        inside = np.zeros_like(m)
+        inside[py:py + ph, px:px + pw] = 1
+        m = m & inside                        # never the table round the sheet
+        m = cv2.dilate(m, np.ones((41, 41), np.uint8))
+    else:
+        m = marks(img).astype(np.uint8)
+        m[:, int(img.shape[1] * 0.83):] = 0    # wooden table on the right edge
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((35, 35), np.uint8))
     n, lab, stats, cent = cv2.connectedComponentsWithStats(m, 8)
-    keep = sorted(list(np.argsort(-stats[1:, cv2.CC_STAT_AREA])[:3] + 1),
+    keep = sorted(list(np.argsort(-stats[1:, cv2.CC_STAT_AREA])[:count] + 1),
                   key=lambda i: cent[i][1])
-    if len(keep) != 3:
-        sys.exit("expected 3 drawings on the sheet, found %d" % len(keep))
+    if len(keep) != count:
+        sys.exit("expected %d drawing(s) on the sheet, found %d" % (count, len(keep)))
     return [tuple(int(v) for v in stats[i, :4]) for i in keep]
 
 
@@ -152,15 +183,22 @@ def make_sprite(crop):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preview", metavar="OUTDIR", help="write diagnostics here")
+    ap.add_argument("--src", default=SRC,
+                    help="photo of the ball sheet (default: the three-ball sheet)")
+    ap.add_argument("--count", type=int, default=3,
+                    help="how many drawings are on it (default 3)")
+    ap.add_argument("--name", metavar="NAME",
+                    help="force the output name, for a ball whose colour the hue "
+                         "guess cannot tell apart from one already in the set")
     args = ap.parse_args()
 
     from PIL import Image
     # PIL on purpose: cv2.imread() honours the EXIF orientation tag.
-    img = cv2.cvtColor(np.asarray(Image.open(SRC).convert("RGB")), cv2.COLOR_RGB2BGR)
+    img = cv2.cvtColor(np.asarray(Image.open(args.src).convert("RGB")), cv2.COLOR_RGB2BGR)
     print("source %dx%d" % (img.shape[1], img.shape[0]))
 
     os.makedirs(OUT, exist_ok=True)
-    boxes = find_balls(img)
+    boxes = find_balls(img, args.count)
     print("drawings at %s" % boxes)
 
     names = []
@@ -170,7 +208,7 @@ def main():
         y1 = min(img.shape[0], y + h + CROP_PAD)
         crop = img[y0:y1, x0:x1].copy()
 
-        name = colour_name(crop)
+        name = args.name if (args.name and len(boxes) == 1) else colour_name(crop)
         if name is None or name in names:
             name = "ball%d" % (len(names) + 1)
         names.append(name)

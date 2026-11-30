@@ -97,9 +97,21 @@
     // bottom and keeps the sky, the smoke and the crater (bias 0.15). The band
     // sits on the upper cone, above the throwing line, clear of the lava.
     fire:   { name: 'Fiery Volcano', blurb: 'Fire Pokémon',                            types: ['Fire'],
-              bg: 'bg-fire',   field: { top: 230, bottom: 372 } }
+              bg: 'bg-fire',   field: { top: 230, bottom: 372 } },
+    // The storm sheet is white paper with blue rain, a yellow ring and orange
+    // bolts in the top right; the crop keeps all of that and gives up the
+    // bottom of the rain (bias 0.0).
+    electric: { name: 'Electrical Storm', blurb: 'Electric Pokémon',                   types: ['Electric'],
+              bg: 'bg-electric', field: { top: 220, bottom: 360 } }
   };
-  const MAP_ORDER = ['ground', 'rocky', 'sea', 'dark', 'fire'];   // picker order
+  const MAP_ORDER = ['ground', 'rocky', 'sea', 'dark', 'fire', 'electric'];   // picker order
+
+  // every type any map claims, for the menu's badges. Derived, so a new map with
+  // a new type cannot forget to load its badge.
+  const TYPE_BADGES = [];
+  MAP_ORDER.forEach((k) => MAPS[k].types.forEach((t) => {
+    if (TYPE_BADGES.indexOf(t) === -1) TYPE_BADGES.push(t);
+  }));
 
   // A Pokémon lives on every map whose types it has, so a dual type is at home
   // in both: Gyarados (Water/Flying) is a sea creature AND a sky one, Aerodactyl
@@ -126,11 +138,58 @@
   // Hand-drawn balls, cut from the crayon sheet by tools/build_balls.py.
   // Purely cosmetic: they all score the same, they just cycle on every throw
   // (poké -> great -> master -> poké ...). Insertion order IS the cycle order.
-  const BALLS = { orange: 'Poké Ball', blue: 'Great Ball', purple: 'Master Ball' };
+  const BALLS = { orange: 'Poké Ball', blue: 'Great Ball', purple: 'Master Ball',
+                  fast: 'Fast Ball' };
   const BALL_SIZE = 84;          // px of sprite frame (the drawing has margins)
+
+  // How each ball behaves. A ball that is not listed throws exactly where the
+  // dotted arc says. The Fast Ball leaves the hand 50% faster, so it lands
+  // 1.5^2 = 2.25x further than the arc shows: the dots and the crosshair still
+  // describe a normal throw, so the player has to aim SHORT of the creature and
+  // let the ball make up the difference. The crosshair turning green is that
+  // lesson - it lights up when the throw would land, which happens when the
+  // ring sits between Janbob and the Pokémon, not on it.
+  //
+  // `bounceAt` is the share of a FULL pull that makes the ball bounce off a
+  // creature. A plain ball's limit is an absolute speed (CFG.bounceSpeed, 828 of
+  // a 1020 full pull = 0.81). The Fast Ball sits at 0.52: it came to 0.65 when
+  // its speed was only +25%, and that is a fifth less forgiving than a plain
+  // ball; at +50% it takes so little pull to reach a creature that the "too
+  // hard" line has to stay well below the pull the game actually wants.
+  const BALL_PLAIN_BOUNCE = CFG.bounceSpeed / (CFG.maxDrag * CFG.launchK);
+  const BALL_TRAITS = { fast: { power: 1.5, bounceAt: 0.52 } };
+  const ballPower = (name) => (BALL_TRAITS[name] && BALL_TRAITS[name].power) || 1;
+
+  // Speed at which the ball in hand bounces instead of catching. Per ball, so a
+  // ball can be given a harder launch without silently inheriting the plain
+  // tolerance (which is what made the Fast Ball's limit move when its speed did).
+  function ballBounceSpeed(name) {
+    const t = BALL_TRAITS[name];
+    const frac = (t && t.bounceAt) || BALL_PLAIN_BOUNCE;
+    return frac * CFG.maxDrag * CFG.launchK * ballPower(name);
+  }
 
   const FONT = '"Fredoka", system-ui, sans-serif';
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // The canvas is drawn at 1280x720 no matter how big it is on screen, so on any
+  // HiDPI display every glyph is stretched by the device pixel ratio and comes
+  // out soft. Phaser renders each Text into its own canvas texture, so telling it
+  // to rasterise at the device ratio (capped, it costs memory) makes the glyphs
+  // sharp without touching the layout: 2 device pixels per game pixel is plenty,
+  // 3 buys very little for a 9x the texture.
+  const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+
+  // The canvas is drawn at W*DPR x H*DPR and each camera puts the 1280x720 world
+  // back on it at 1:1, so the backing store matches the screen (sharp text and
+  // edges everywhere) while every layout number in this file keeps meaning what
+  // it always meant. Without this the whole game is stretched by the device pixel
+  // ratio and everything, text worst of all, comes out soft.
+  function crispCamera(scene) {
+    const cam = scene.cameras.main;
+    cam.setZoom(DPR);
+    cam.centerOn(W / 2, H / 2);
+  }
 
   // ------------------------------------------------------------- utilities
   function mulberry32(a) {
@@ -177,12 +236,17 @@
     return st;
   }
 
-  function label(scene, x, y, str, size, color, bold) {
+  function label(scene, x, y, str, size, color, bold, italic) {
     return scene.add.text(x, y, str, {
       fontFamily: FONT,
       fontSize: size + 'px',
       color: color || C.ink,
-      fontStyle: bold ? 'bold' : 'normal'
+      fontStyle: [italic ? 'italic' : '', bold ? 'bold' : ''].filter(Boolean).join(' ') || 'normal',
+      // the canvas fakes italic by leaning the glyphs, and that lean reaches
+      // past the width Phaser measured - without the padding the last letter of
+      // a right-aligned italic label is shaved off
+      padding: italic ? { right: 14 } : { right: 0 },
+      resolution: DPR
     }).setOrigin(0.5);
   }
 
@@ -190,7 +254,8 @@
   // "Oof!" when a throw is too hot to catch.
   function sayBubble(scene, x, y, text, depth) {
     const t = scene.add.text(0, 0, text, {
-      fontFamily: FONT, fontSize: '24px', color: C.ink, fontStyle: 'bold'
+      fontFamily: FONT, fontSize: '24px', color: C.ink, fontStyle: 'bold',
+      resolution: DPR
     }).setOrigin(0.5);
     const w = t.width + 26;
     const h = t.height + 14;
@@ -429,6 +494,11 @@
       this.load.image('bg-sea', inline['bg-sea'] || 'assets/blue-sea-16x9.jpg');
       this.load.image('bg-dark', inline['bg-dark'] || 'assets/dark-path-16x9.jpg');
       this.load.image('bg-fire', inline['bg-fire'] || 'assets/fiery-volcano-16x9.jpg');
+      this.load.image('bg-electric', inline['bg-electric'] || 'assets/electrical-storm-16x9.jpg');
+      TYPE_BADGES.forEach((t) => {
+        const key = 'type-' + t.toLowerCase();
+        this.load.image(key, inline[key] || ('assets/types/' + t.toLowerCase() + '.png'));
+      });
       Object.keys(BALLS).forEach((name) => {
         this.load.image('ball-' + name, inline['ball-' + name] || ('assets/balls/' + name + '.png'));
       });
@@ -442,6 +512,7 @@
     }
 
     create() {
+      crispCamera(this);
       this.__ui.forEach(o => o.destroy());
       // only draw a ball if none of the crayon art arrived
       if (!Object.keys(BALLS).some((n) => this.textures.exists('ball-' + n))) {
@@ -467,20 +538,14 @@
     constructor() { super('Menu'); }
 
     create() {
+      crispCamera(this);
       let chosen = loadMapChoice();
       const backdrop = drawMeadow(this, chosen);
       const st = loadState();
 
-      // mascot: a Pokémon bobbing on the grass. Charizard if he is in the
-      // roster, so adding species earlier in dex order cannot demote him.
-      const mascotSpec = ACTIVE.find((p) => p.id === 6) || ACTIVE[3] || ACTIVE[0];
-      this.add.image(W * 0.72, 500, 'shadow').setDisplaySize(150, 40).setDepth(3);
-      const mascot = this.add.image(W * 0.72, 470, 'poke-' + mascotSpec.id)
-        .setScale(CFG.spriteSize * 1.35 / 320).setDepth(4);
-      this.tweens.add({
-        targets: mascot, y: mascot.y - 16, duration: 1100,
-        yoyo: true, repeat: -1, ease: 'Sine.inOut'
-      });
+      // No mascot on the menu any more: a bobbing Charizard sat exactly where the
+      // map table lives now, and the menu reads much calmer without it. Janbob is
+      // the face of the game anyway.
 
       // Janbob, the player, standing on the grass with his name in crayon
       if (this.textures.exists('player')) {
@@ -505,56 +570,107 @@
         yoyo: true, repeat: -1, ease: 'Sine.inOut'
       });
 
-      label(this, W * 0.40, 232, 'Catch as many as you can in 2 minutes!', 27, C.white, true)
+      label(this, W * 0.40, 224, 'Catch as many as you can in 2 minutes!', 27, C.white, true)
         .setStroke(C.ink, 7);
 
       const bx = W * 0.42;
+      const play = () => this.scene.start('Game', { map: chosen });
 
-      // ---- which map the round is played on, picked before it starts
-      const chipY = 292, chipW = 150, chipH = 46, gap = 8;
-      const total = MAP_ORDER.length * chipW + (MAP_ORDER.length - 1) * gap;
-      const blurb = label(this, bx, 340, MAPS[chosen].blurb, 16, C.ink, true)
-        .setStroke(C.white, 5).setAlpha(0.85);
-      const chips = {};
+      // ---- which map the round is played on, as a table down the right side
+      // A row of pills read as noise: six names in 14 px, sitting on the same
+      // line as the buttons and over the busiest part of the drawing. A table on
+      // its own card gives every name a quiet row and a species count a column of
+      // its own, so "where am I playing?" has one obvious place to be answered.
+      // Narrow card now that the types are badges instead of words: the widest
+      // thing on a row is the map name.
+      const cardX = 892, cardY = 268, cardW = 340, cardH = 356;
+      const padX = cardX + 26, rightX = cardX + cardW - 26;
+      const rowTop0 = cardY + 72, rowH = 44;
+      const BADGE = 30, BADGE_GAP = 6;
 
-      const paintChips = () => {
+      const card = this.add.graphics();
+      card.fillStyle(C.creamNum, 1);
+      card.fillRoundedRect(cardX, cardY, cardW, cardH, 26);
+      card.lineStyle(5, C.inkNum, 1);
+      card.strokeRoundedRect(cardX, cardY, cardW, cardH, 26);
+
+      label(this, padX, cardY + 34, 'Choose a map', 22, C.red, true).setOrigin(0, 0.5);
+      const rule = this.add.graphics();
+      rule.lineStyle(2, C.inkNum, 0.15);
+      rule.lineBetween(padX, cardY + 64, rightX, cardY + 64);
+
+      const rows = {};
+      const paintRows = () => {
         MAP_ORDER.forEach((key) => {
-          const c = chips[key];
+          const r = rows[key];
           const on = key === chosen;
-          c.g.clear();
-          c.g.fillStyle(on ? C.yellowNum : 0xffffff, on ? 1 : 0.70);
-          c.g.fillRoundedRect(c.cx - chipW / 2, chipY - chipH / 2, chipW, chipH, chipH / 2);
-          c.g.lineStyle(on ? 4 : 2, C.inkNum, on ? 1 : 0.45);
-          c.g.strokeRoundedRect(c.cx - chipW / 2, chipY - chipH / 2, chipW, chipH, chipH / 2);
-          c.t.setAlpha(on ? 1 : 0.6);
+          const w = rightX - padX + 20;
+          r.g.clear();
+          if (on) {
+            r.g.fillStyle(C.yellowNum, 1);
+            r.g.fillRoundedRect(padX - 10, r.top + 1, w, rowH - 2, 14);
+            r.g.lineStyle(3, C.inkNum, 1);
+            r.g.strokeRoundedRect(padX - 10, r.top + 1, w, rowH - 2, 14);
+          } else if (r.hover) {
+            r.g.fillStyle(0xffffff, 0.55);
+            r.g.fillRoundedRect(padX - 10, r.top + 1, w, rowH - 2, 14);
+          }
+          r.name.setAlpha(on ? 1 : 0.8);
+          r.badges.forEach((b) => b.setAlpha(on ? 1 : 0.72));
         });
-        blurb.setText(MAPS[chosen].blurb);
+      };
+
+      const select = (key) => {
+        if (!key || chosen === key) return;
+        chosen = key;
+        saveMapChoice(key);
+        paintRows();
+        // show them where they are going before they press PLAY
+        if (backdrop && MAPS[key].bg && this.textures.exists(MAPS[key].bg)) {
+          backdrop.setTexture(MAPS[key].bg);
+        }
+        this.tweens.add({ targets: rows[key].name, scale: 1.08, duration: 90, yoyo: true });
       };
 
       MAP_ORDER.forEach((key, i) => {
-        const cx = bx - total / 2 + chipW / 2 + i * (chipW + gap);
-        chips[key] = {
-          cx: cx,
-          g: this.add.graphics(),
-          t: label(this, cx, chipY, MAPS[key].name, 15, C.ink, true)
+        const top = rowTop0 + i * rowH;
+        // the highlight is drawn first, or its fill would cover the badges
+        const g = this.add.graphics();
+        // the type badges sit right-aligned, one gap apart, in map order
+        const types = MAPS[key].types;
+        const span = types.length * BADGE + (types.length - 1) * BADGE_GAP;
+        const badges = types.map((t, n) => {
+          const tex = 'type-' + t.toLowerCase();
+          if (!this.textures.exists(tex)) return null;
+          return this.add.image(rightX - span + BADGE / 2 + n * (BADGE + BADGE_GAP),
+            top + rowH / 2, tex)
+            .setDisplaySize(BADGE, BADGE);
+        }).filter(Boolean);
+        rows[key] = {
+          top: top,
+          hover: false,
+          g: g,
+          badges: badges,
+          name: label(this, padX, top + rowH / 2, MAPS[key].name, 21, C.ink, true)
+            .setOrigin(0, 0.5)
         };
-        const zone = this.add.zone(cx, chipY, chipW, chipH)
+        const zone = this.add.zone((padX + rightX) / 2, top + rowH / 2,
+          rightX - padX + 20, rowH)
           .setOrigin(0.5).setInteractive({ useHandCursor: true });
-        zone.on('pointerdown', () => {
-          if (chosen === key) return;
-          chosen = key;
-          saveMapChoice(key);
-          paintChips();
-          // show them where they are going before they press PLAY
-          if (backdrop && MAPS[key].bg && this.textures.exists(MAPS[key].bg)) {
-            backdrop.setTexture(MAPS[key].bg);
-          }
-          this.tweens.add({ targets: chips[key].t, scale: 1.12, duration: 90, yoyo: true });
-        });
+        zone.on('pointerover', () => { rows[key].hover = true; paintRows(); });
+        zone.on('pointerout', () => { rows[key].hover = false; paintRows(); });
+        zone.on('pointerdown', () => select(key));
       });
-      paintChips();
+      paintRows();
 
-      const play = () => this.scene.start('Game', { map: chosen });
+      // up/down picks a map without a pointer, so the whole menu is playable
+      // from the keyboard
+      const stepMap = (dir) => {
+        const i = MAP_ORDER.indexOf(chosen);
+        select(MAP_ORDER[(i + dir + MAP_ORDER.length) % MAP_ORDER.length]);
+      };
+      this.input.keyboard.on('keydown-UP', () => stepMap(-1));
+      this.input.keyboard.on('keydown-DOWN', () => stepMap(1));
       makeButton(this, bx, 404, 330, 82, 'PLAY', C.yellowNum, play);
       makeButton(this, bx, 492, 330, 66, 'POKÉDEX  ' + st.caught.length + '/' + ACTIVE.length, 0xa8dd86,
         () => this.scene.start('Dex'));
@@ -574,26 +690,27 @@
       panel.add(dim(this));
       const card = this.add.graphics();
       card.fillStyle(C.creamNum, 1);
-      card.fillRoundedRect(W / 2 - 300, 150, 600, 418, 28);
+      card.fillRoundedRect(W / 2 - 320, 126, 640, 470, 28);
       card.lineStyle(5, C.inkNum, 1);
-      card.strokeRoundedRect(W / 2 - 300, 150, 600, 418, 28);
+      card.strokeRoundedRect(W / 2 - 320, 126, 640, 470, 28);
       panel.add(card);
-      panel.add(label(this, W / 2, 205, 'How to play', 40, C.red, true));
+      panel.add(label(this, W / 2, 174, 'How to play', 40, C.red, true));
       const steps = [
         "1.  Press the ball in Janbob's hand",
         '2.  Drag DOWN and let go to aim',
         '3.  Hit a Pokémon to catch it!',
         '4.  Ring on the Pokémon goes GREEN? That is a nice throw!',
         '5.  Red dots mean too hard - that throw bounces off!',
+        '6.  Fast Ball? Aim SHORT - it flies harder than the dots.',
         '',
         'Nice throw +' + CFG.nicePoints + '  ·  sling +' + CFG.pointsPerCatch +
           '  ·  tapping +' + CFG.tapPoints,
         'You have ' + CFG.roundSeconds + ' seconds.'
       ];
       steps.forEach((s, i) => {
-        panel.add(label(this, W / 2, 258 + i * 36, s, 23, C.ink, false));
+        panel.add(label(this, W / 2, 220 + i * 34, s, 23, C.ink, false));
       });
-      const close = makeButton(this, W / 2, 524, 220, 60, 'Got it!', C.yellowNum, () => kill());
+      const close = makeButton(this, W / 2, 552, 220, 58, 'Got it!', C.yellowNum, () => kill());
       // the panel is depth 50, so the button has to sit above it or the card
       // draws over it (it did: the only way out was Esc)
       close.container.setDepth(51);
@@ -611,6 +728,7 @@
     constructor() { super('Dex'); }
 
     create() {
+      crispCamera(this);
       drawMeadow(this);
       dim(this);
       const st = loadState();
@@ -641,8 +759,11 @@
       const bottom = H - 110;
       const rows = Math.min(maxRows, Math.ceil(ACTIVE.length / cols));
       const ch = Math.min(114, (bottom - top) / rows);
-      const imgSize = Math.min(78, ch * 0.72);
-      const nameSize = ch > 100 ? 14 : 12;
+      // The name is the thing you read, so it gets the bigger share of the cell:
+      // the sprite comes down a touch and the label up, and 15 px is legible on a
+      // phone where 12 px was not.
+      const imgSize = Math.min(74, ch * 0.64);
+      const nameSize = 15;
       const x0 = W / 2 - (cols * cw) / 2 + cw / 2;
       const y0 = top + ch / 2;
 
@@ -658,7 +779,7 @@
           const got = caught.indexOf(p.id) !== -1;
           const img = this.add.image(x, y, 'poke-' + p.id).setDisplaySize(imgSize, imgSize);
           if (!got) img.setTint(0x3b4f5b).setAlpha(0.28);
-          const nm = label(this, x, y + ch * 0.36, got ? p.name : '???', nameSize, got ? C.ink : '#7c8c95', got)
+          const nm = label(this, x, y + ch * 0.40, got ? p.name : '???', nameSize, got ? C.ink : '#7c8c95', got)
             .setAlpha(got ? 1 : 0.7);
 
           // Zone, not a container: that is the thing that reliably takes a finger.
@@ -706,6 +827,7 @@
     init(data) { this.speciesId = data && data.id; }
 
     create() {
+      crispCamera(this);
       drawMeadow(this);
       dim(this);
 
@@ -790,7 +912,7 @@
       line.lineBetween(150, 430, 1130, 430);
 
       const factStyle = {
-        fontFamily: FONT, fontSize: '19px', color: C.ink,
+        fontFamily: FONT, fontSize: '19px', color: C.ink, resolution: DPR,
         wordWrap: { width: 455, useAdvancedWrap: true }, lineSpacing: 6
       };
 
@@ -823,6 +945,7 @@
     }
 
     create() {
+      crispCamera(this);
       drawMeadow(this, this.chosenMap);
 
       this.score = 0;
@@ -999,22 +1122,26 @@
 
     // -------------------------------------------------------------- input
     bindInput() {
+      // worldX/worldY, not x/y: `x` is in canvas pixels and the camera is zoomed
+      // (the canvas renders at device resolution, see DPR), so plain `x` lands at
+      // twice the distance from Janbob it should.
       this.input.on('pointerdown', (p) => {
         if (!this.roundActive || this.ballState !== 'idle') return;
 
         // Tapping a Pokémon throws at it for you. Smaller reward, but it needs
         // no aim at all, so a very young player can still take part.
-        const hit = this.pokemonUnder(p.x, p.y);
+        const hit = this.pokemonUnder(p.worldX, p.worldY);
         if (hit) {
           this.hideHint();
           this.tapThrow(hit);
           return;
         }
 
-        const nearBall = Phaser.Math.Distance.Between(p.x, p.y, CFG.launcher.x, CFG.launcher.y) < 170;
-        if (nearBall || p.y > H - 300) {
+        const nearBall = Phaser.Math.Distance.Between(
+          p.worldX, p.worldY, CFG.launcher.x, CFG.launcher.y) < 170;
+        if (nearBall || p.worldY > H - 300) {
           this.ballState = 'aiming';
-          this.aim = { x: p.x, y: p.y };
+          this.aim = { x: p.worldX, y: p.worldY };
           this.hideHint();
         } else {
           this.showHint('Tap a Pokémon, or drag the ball!', 900);
@@ -1023,8 +1150,8 @@
 
       this.input.on('pointermove', (p) => {
         if (this.ballState === 'aiming' && this.aim) {
-          this.aim.x = p.x;
-          this.aim.y = p.y;
+          this.aim.x = p.worldX;
+          this.aim.y = p.worldY;
         }
       });
 
@@ -1059,9 +1186,10 @@
 
     // Simulate the arc for this pull. Shared by the aim dots and by the score,
     // so what the player is shown and what they are paid can never disagree.
-    traceArc(pull) {
-      let vx = pull.nx * pull.len * CFG.launchK;
-      let vy = pull.ny * pull.len * CFG.launchK;
+    traceArc(pull, power) {
+      const k = CFG.launchK * (power || 1);
+      let vx = pull.nx * pull.len * k;
+      let vy = pull.ny * pull.len * k;
       let x = CFG.launcher.x;
       let y = CFG.launcher.y;
       const dt = 1 / 60;
@@ -1078,7 +1206,7 @@
 
     // The cheapest arc that lands on a Pokémon: the same solve the aim dots
     // use, picked to arrive with the least speed (so it never bounces).
-    aimPointFor(pk) {
+    aimPointFor(pk, power) {
       const dx = pk.box.x - CFG.launcher.x;
       const dy = pk.box.y - CFG.launcher.y;
       let best = null;
@@ -1089,7 +1217,7 @@
         if (!best || sp < best.sp) best = { sp: sp, vx: vx, vy: vy };
       }
       if (!best || !isFinite(best.sp) || best.sp < 1) return null;
-      const len = Math.min(best.sp / CFG.launchK, CFG.maxDrag);
+      const len = Math.min(best.sp / (CFG.launchK * (power || 1)), CFG.maxDrag);
       return {
         x: CFG.launcher.x - (best.vx / best.sp) * len,
         y: CFG.launcher.y - (best.vy / best.sp) * len,
@@ -1113,7 +1241,8 @@
 
     // Tap a Pokémon: the game aims for you, for a smaller reward.
     tapThrow(pk) {
-      const aim = this.aimPointFor(pk);
+      // the ball in hand, so the auto-aim solves the throw this ball will make
+      const aim = this.aimPointFor(pk, ballPower(this.ballName));
       if (!aim) return;
       this.ballState = 'aiming';
       this.aim = { x: aim.x, y: aim.y };
@@ -1126,20 +1255,26 @@
       this.ballState = 'flying';
       this.ball.setScale(this.ballScale);
       this.throwKind = kind || 'sling';
-      // Nice throw: decided at release from the same arc the aim ring showed,
-      // so the green ring is a promise, not a hint.
-      const arc = this.traceArc(pull);
+      // The ball's own thrust. Decided from the ball in hand, before the cycle
+      // advances below, so what is thrown is what drawAim() was promising.
+      const power = ballPower(this.ballName);
+      this.throwPower = power;
+      // Nice throw: decided at release from the arc this ball will actually
+      // fly, so the green ring is a promise, not a hint - for the Fast Ball too,
+      // where that arc ends well past the crosshair the player is looking at.
+      const arc = this.traceArc(pull, power);
       this.throwNice = this.throwKind === 'sling' && !!this.pokemonUnder(arc.x, arc.y);
       this.throwScore = this.throwKind === 'tap' ? CFG.tapPoints
         : (this.throwNice ? CFG.nicePoints : CFG.pointsPerCatch);
-      this.thrownSpeed = pull.len * CFG.launchK;
+      this.thrownSpeed = pull.len * CFG.launchK * power;
+      this.thrownBounceSpeed = ballBounceSpeed(this.ballName);
       this.bounces = 0;
       this.ballHits.clear();
       // next ball in the cycle goes into your hand once this one lands
       this.ballIndex = (this.ballIndex + 1) % this.ballKeys.length;
 
-      this.ballVX = pull.nx * pull.len * CFG.launchK;
-      this.ballVY = pull.ny * pull.len * CFG.launchK;
+      this.ballVX = pull.nx * pull.len * CFG.launchK * power;
+      this.ballVY = pull.ny * pull.len * CFG.launchK * power;
       this.ballSpin = Phaser.Math.Clamp((pull.len / CFG.maxDrag) * 720, 120, 900) * (pull.nx >= 0 ? 1 : -1);
       this.ballAge = 0;
 
@@ -1177,7 +1312,9 @@
       // predicted flight: outlined dots so they read on sky and grass. The
       // dots turn red once the throw is hot enough to bounce, so the limit is
       // visible before letting go.
-      const hot = pull.len * CFG.launchK >= CFG.bounceSpeed;
+      const power = ballPower(this.ballName);
+      const hot = pull.len * CFG.launchK * power >= ballBounceSpeed(this.ballName);
+      // the dots always describe a normal throw, whatever ball is in hand
       const arc = this.traceArc(pull);
       arc.pts.forEach((pt) => {
         if (pt.i % 6 !== 0) return;
@@ -1192,7 +1329,11 @@
       // The tracking ring sits where the ball will land. Line it up on a
       // Pokémon and it goes green: that throw is worth a nice-throw bonus.
       const lx = arc.x, ly = arc.y;
-      this.aimNice = !!this.pokemonUnder(lx, ly);
+      // green is judged on where THIS ball would land, which for the Fast Ball
+      // is the point past the crosshair - so the ring only goes green when the
+      // crosshair sits short of the creature.
+      const real = power === 1 ? arc : this.traceArc(pull, power);
+      this.aimNice = !!this.pokemonUnder(real.x, real.y);
       if (this.aimNice) {
         g.lineStyle(3, 0x3ddc84, 0.45);
         g.strokeCircle(lx, ly, 27);
@@ -1346,7 +1487,7 @@
         if (d < CFG.hitRadius + CFG.ballRadius) {
           // Too hot to hold: it bounces off and the Pokémon complains.
           // Tap throws are aimed by the game itself, so they never bounce.
-          if (this.throwKind === 'sling' && this.thrownSpeed >= CFG.bounceSpeed) this.bounceOff(pk);
+          if (this.throwKind === 'sling' && this.thrownSpeed >= this.thrownBounceSpeed) this.bounceOff(pk);
           else this.beginCatch(pk);
           return;
         }
@@ -1616,6 +1757,7 @@
   const endRecord = document.getElementById('endRecord');
   const endCount = document.getElementById('endCount');
   const endNew = document.getElementById('endNew');
+  const endCard = document.getElementById('endCard');
   const nameForm = document.getElementById('nameForm');
   const nameInput = document.getElementById('nameInput');
   const boardEl = document.getElementById('board');
@@ -1693,7 +1835,14 @@
 
       overlay.classList.add('show');
       if (qualifies) {
-        setTimeout(() => { nameInput.focus(); nameInput.select(); }, 80);
+        // Focus the card, never the name field. The remembered name is already
+        // the placeholder, so the common visit is "just tap Save" - and on a
+        // phone focusing the field throws the keyboard up over half the screen
+        // for a name the player is not changing. Focusing the card still moves
+        // focus into the dialog for a screen reader, and Tab or a tap reaches
+        // the field when a new name really is wanted. Enter still saves: see the
+        // keydown handler below.
+        endCard.focus({ preventScroll: true });
       }
     },
     startGame: function () {
@@ -1762,7 +1911,17 @@
   document.getElementById('againBtn').addEventListener('click', () => window.PokeCatch.startGame());
   document.getElementById('menuBtn').addEventListener('click', () => window.PokeCatch.toMenu());
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && overlay.classList.contains('show')) window.PokeCatch.toMenu();
+    if (!overlay.classList.contains('show')) return;
+    if (e.key === 'Escape') { window.PokeCatch.toMenu(); return; }
+    // Enter saves without the field having focus, so losing the autofocus did not
+    // cost the keyboard flow: type a name (field focused) or press Enter here to
+    // save the remembered one.
+    const offering = nameForm.style.display !== 'none';
+    if (e.key === 'Enter' && offering && document.activeElement !== nameInput) {
+      e.preventDefault();
+      if (nameForm.requestSubmit) nameForm.requestSubmit();
+      else nameForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
   });
 
   // ------------------------------------------------------------- fullscreen
@@ -1819,8 +1978,8 @@
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: W,
-      height: H
+      width: W * DPR,
+      height: H * DPR
     },
     render: { antialias: true, roundPixels: false },
     scene: [BootScene, MenuScene, DexScene, DexEntryScene, GameScene]

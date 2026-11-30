@@ -68,12 +68,17 @@ def main() -> None:
         "bg-sea": ROOT / "assets" / "blue-sea-16x9.jpg",
         "bg-dark": ROOT / "assets" / "dark-path-16x9.jpg",
         "bg-fire": ROOT / "assets" / "fiery-volcano-16x9.jpg",
+        "bg-electric": ROOT / "assets" / "electrical-storm-16x9.jpg",
     }
     for key, path in bgs.items():
         if path.exists():
             items.append(f'"{key}":"data:image/jpeg;base64,' + b64(path.read_bytes()) + '"')
         else:
             print(f"note: no {path.name} - that map falls back to the meadow")
+
+    # type badges: assets/types/<type>.png -> "type-<type>"
+    for b in sorted((ROOT / "assets" / "types").glob("*.png")):
+        items.append(f'"type-{b.stem}":"data:image/png;base64,{b64(b.read_bytes())}"')
 
     # hand-drawn balls: assets/balls/<colour>.png -> "ball-<colour>"
     balls = sorted((ROOT / "assets" / "balls").glob("*.png"))
